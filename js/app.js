@@ -554,11 +554,11 @@ function telaJogos() {
 function telaEquipes() {
   const d = estado.dados;
   const nova = estado.admin
-    ? `<div class="acoes acoes-topo"><button type="button" class="btn btn-sec" data-acao="nova-equipe">${ic.mais}<span>Nova equipe</span></button></div>`
+    ? `<div class="acoes acoes-topo"><button type="button" class="btn btn-sec" data-acao="nova-equipe">${ic.mais}<span>Criar equipe</span></button></div>`
     : '';
   let html = `<div class="secao-topo"><h2>Equipes</h2></div>${nova}`;
   if (!d.equipes.length)
-    return html + vazio(ic.pessoas, 'Nenhuma equipe cadastrada', estado.admin ? ' Toque em "Nova equipe" para montar a primeira.' : '');
+    return html + vazio(ic.pessoas, 'Nenhuma equipe cadastrada', estado.admin ? ' Toque em "Criar equipe" para montar a primeira.' : '');
   const tabela = new Map(classificacaoEquipes(d.jogos, d.equipes).map((l) => [l.id, l]));
   const ordem = [...d.equipes].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
   html += `<div class="equipes-grade">${ordem
@@ -748,7 +748,7 @@ function telaJogadores() {
   const add = estado.admin
     ? `<form class="add-linha" id="form-add-jogador">
         <input type="text" name="nome" placeholder="Nome do jogador" aria-label="Nome do novo jogador" maxlength="40" required autocomplete="off">
-        <button class="btn" type="submit">${ic.mais}<span>Adicionar</span></button>
+        <button class="btn" type="submit">${ic.mais}<span>Adicionar jogador</span></button>
       </form>`
     : '';
 

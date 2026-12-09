@@ -12,7 +12,7 @@
   --chip-hover: #9FAEB9;
   --tinta: #0F1E26;
   --tinta-2: #52636E;
-  --tinta-3: #7E8E99;
+  --tinta-3: #5F6E78;
   --linha: #E1E6EB;
   --linha-2: #EDF0F3;
   --bola: #F5C518;
@@ -197,7 +197,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 
 .btn-icone {
   flex: none;
-  width: 40px; height: 40px;
+  width: 44px; height: 44px;
   display: grid; place-items: center;
   border-radius: 10px;
   border: 1px solid rgba(255,255,255,.16);
@@ -310,11 +310,11 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
   border: 1px solid var(--linha);
   background: var(--papel) var(--seta) no-repeat right 11px center;
   color: var(--tinta);
-  border-radius: 999px;
+  border-radius: var(--raio-m);
   padding: 6px 32px 6px 13px;
   font-weight: 600;
   font-size: 0.86rem;
-  min-height: 36px;
+  min-height: 44px;
 }
 .nota { color: var(--tinta-3); font-size: 0.8rem; margin: 8px 6px 0; line-height: 1.4; }
 
@@ -573,7 +573,7 @@ th:last-child, td:last-child { padding-right: 12px; }
   padding: 14px;
   min-width: 0;
 }
-.eq-card:hover { border-color: var(--borda-campo); }
+.eq-card:hover { border-color: var(--borda-campo); transform: translateY(-2px); }
 .eq-card .eq-ic { margin-bottom: 10px; }
 .eq-card strong { font-size: 1.02rem; line-height: 1.2; overflow-wrap: anywhere; }
 .eq-card-dupla { color: var(--tinta-2); font-size: 0.82rem; line-height: 1.3; }
@@ -697,7 +697,8 @@ input:focus { border-color: var(--tinta); outline: none; box-shadow: 0 0 0 3px r
   font-weight: 700;
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
 }
-.btn:hover { background: var(--btn-hover); border-color: var(--btn-hover); }
+.btn:hover { background: var(--btn-hover); border-color: var(--btn-hover); transform: translateY(-1px); }
+.btn:active, .eq-card:active, .fab:active { transform: translateY(0) scale(.98); }
 .btn:disabled { opacity: .55; cursor: wait; }
 .btn-sec { background: var(--papel); color: var(--tinta); border-color: var(--borda-campo); }
 .btn-sec:hover { background: var(--hover); border-color: var(--borda-campo); }
@@ -798,7 +799,7 @@ input:focus { border-color: var(--tinta); outline: none; box-shadow: 0 0 0 3px r
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip {
   display: inline-flex; align-items: center; gap: 8px;
-  min-height: 42px;
+  min-height: 44px;
   padding: 4px 14px 4px 5px;
   border-radius: 999px;
   border: 1px solid var(--linha);
@@ -950,7 +951,7 @@ select.inp:focus { border-color: var(--tinta); outline: none; box-shadow: 0 0 0 
   touch-action: none;
 }
 .folha-topo h2 { margin: 0; font-size: 1.2rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
-.btn-fechar { border-color: var(--linha); color: var(--tinta); background: var(--papel); border-radius: var(--raio-m); width: 36px; height: 36px; }
+.btn-fechar { border-color: var(--linha); color: var(--tinta); background: var(--papel); border-radius: var(--raio-m); width: 44px; height: 44px; }
 .btn-fechar:hover { background: var(--hover); }
 .folha p { margin: 0 0 12px; }
 .folha ol { padding-left: 20px; margin: 0 0 14px; }
@@ -975,7 +976,8 @@ select.inp:focus { border-color: var(--tinta); outline: none; box-shadow: 0 0 0 
   display: flex; align-items: center; gap: 8px;
   animation: fabEntra .4s var(--mola);
 }
-.fab:hover { background: var(--bola-2); }
+.fab:hover { background: var(--bola-2); transform: translateY(-1px); }
+.fab:active { transform: scale(.97); }
 .fab svg { width: 20px; height: 20px; stroke-width: 2.6; }
 @keyframes fabEntra { from { transform: scale(.6) translateY(20px); opacity: 0; } }
 @media (min-width: 720px) {
