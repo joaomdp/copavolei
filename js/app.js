@@ -8,7 +8,8 @@ import {
   periodosDisponiveis,
   ordenarJogos,
   sequenciaAtual,
-  variacaoPosicoes,
+  variacaoEquipes,
+  historicoEquipe,
   iniciais,
   codificarAcesso,
   decodificarAcesso,
@@ -18,8 +19,8 @@ import {
   chaveDupla,
   ICONES_EQUIPE,
   iconesAleatorios,
-} from './logic.js?v=7cd9397f';
-import * as store from './store.js?v=dd17068f';
+} from './logic.js?v=59b000a9';
+import * as store from './store.js?v=654fd201';
 
 // ---------- estado ----------
 const estado = {
@@ -386,8 +387,8 @@ function marcaVariacao(v) {
 }
 
 // ---------- telas ----------
-function podio(linhas) {
-  const top = linhas.slice(0, 3);
+function podio(itens) {
+  const top = itens.slice(0, 3);
   const ordem = [top[1], top[0], top[2]];
   const classes = ['p2', 'p1', 'p3'];
   const nums = [2, 1, 3];
@@ -396,8 +397,8 @@ function podio(linhas) {
   return `<div class="podio ${animar ? 'animar' : ''}" aria-label="Pódio">
     ${ordem
       .map(
-        (l, i) => `<button type="button" class="degrau ${classes[i]}" data-jogador="${esc(l.id)}" aria-label="${nums[i]}º lugar: ${esc(l.nome)}">
-        ${avatar(l.nome)}
+        (l, i) => `<button type="button" class="degrau ${classes[i]}" ${l.attr} aria-label="${nums[i]}º lugar: ${esc(l.nome)}">
+        ${l.visual}
         <span class="nome">${esc(l.nome)}</span>
         <span class="rec">${l.v}V ${l.d}D, ${pct(l.aprov)}</span>
         <span class="bloco" aria-hidden="true">${nums[i]}</span>
@@ -408,29 +409,38 @@ function podio(linhas) {
 }
 
 function telaTabela() {
-  const jogos = filtrarPeriodo(estado.dados.jogos, estado.periodo);
-  const linhas = classificacao(jogos, estado.dados.jogadores);
-  const varia = variacaoPosicoes(jogos, estado.dados.jogadores);
+  const d = estado.dados;
+  const jogos = filtrarPeriodo(d.jogos, estado.periodo);
   const topo = `<div class="secao-topo"><h2>Classificação</h2>${seletorPeriodo()}</div>`;
-  if (!linhas.length)
+  if (!d.equipes.length)
     return (
       topo +
       vazio(
         ic.bola,
-        'A tabela aparece depois do primeiro jogo',
-        estado.admin
-          ? estado.dados.jogadores.length < 4
-            ? ' Cadastre pelo menos 4 jogadores na aba Jogadores.'
-            : ' Toque em "Registrar jogo" para lançar o primeiro placar.'
-          : ' Ainda não há placares registrados.',
+        'A tabela aparece quando as equipes forem montadas',
+        estado.admin ? ' Monte as equipes na aba Equipes.' : ' Ainda não há equipes cadastradas.',
       )
     );
+  const linhas = classificacaoEquipes(jogos, d.equipes);
+  const varia = variacaoEquipes(jogos, d.equipes);
+  const jogaram = linhas.filter((l) => l.j > 0);
+  const pod =
+    jogaram.length >= 3
+      ? podio(
+          jogaram.map((l) => ({
+            ...l,
+            nome: l.equipe.nome,
+            visual: seloEquipe(l.equipe, 'eq-pod'),
+            attr: `data-ver-equipe="${esc(l.id)}"`,
+          })),
+        )
+      : '';
   return `${topo}
-  ${linhas.length >= 3 ? podio(linhas) : ''}
+  ${pod}
   <div class="tabela-wrap"><table>
     <thead><tr>
       <th class="c-pos" scope="col"><span aria-label="Posição">#</span></th>
-      <th class="c-nome" scope="col">Jogador</th>
+      <th class="c-nome" scope="col">Equipe</th>
       <th scope="col"><abbr title="Vitórias">V</abbr></th>
       <th scope="col"><abbr title="Jogos">J</abbr></th>
       <th class="so-largo" scope="col"><abbr title="Derrotas">D</abbr></th>
@@ -443,13 +453,15 @@ function telaTabela() {
     <tbody>
     ${linhas
       .map(
-        (l, i) => `<tr data-jogador="${esc(l.id)}" data-flip="${esc(l.id)}" class="${i === 0 ? 'lider' : ''}" tabindex="0">
-        <td class="c-pos"><span class="pos-n">${i + 1}</span>${marcaVariacao(varia.get(l.id))}</td>
-        <td class="c-nome"><span class="linha-nome">${avatar(l.nome, 'av-p')}${esc(l.nome)}</span></td>
+        (l, i) => `<tr data-ver-equipe="${esc(l.id)}" data-flip="${esc(l.id)}" class="${i === 0 && l.j ? 'lider' : ''}" tabindex="0">
+        <td class="c-pos"><span class="pos-n">${l.j ? i + 1 : '–'}</span>${marcaVariacao(varia.get(l.id))}</td>
+        <td class="c-nome"><span class="linha-nome">${seloEquipe(l.equipe)}<span class="eq-nome">${esc(l.equipe.nome)}<small>${esc(
+          dupla(l.equipe.jogadores),
+        )}</small></span></span></td>
         <td class="c-v">${l.v}</td>
         <td>${l.j}</td>
         <td class="so-largo">${l.d}</td>
-        <td>${pct(l.aprov)}</td>
+        <td>${l.j ? pct(l.aprov) : '–'}</td>
         <td class="so-largo">${l.pp}</td>
         <td class="so-largo">${l.pc}</td>
         <td class="${l.saldo > 0 ? 'saldo-pos' : l.saldo < 0 ? 'saldo-neg' : ''}">${sinal(l.saldo)}</td>
@@ -459,7 +471,13 @@ function telaTabela() {
       .join('')}
     </tbody>
   </table></div>
-  <p class="nota">Ordem: vitórias, aproveitamento, saldo de pontos e pontos feitos. As setas mostram quanto cada um subiu ou caiu na última rodada.</p>`;
+  <p class="nota">${
+    jogaram.length
+      ? 'Ordem: vitórias, aproveitamento, saldo de pontos e pontos feitos. As setas mostram quanto cada equipe subiu ou caiu na última rodada.'
+      : estado.admin
+        ? 'Nenhum jogo ainda. Toque em "Registrar jogo" e escolha as duas equipes.'
+        : 'Nenhum jogo registrado ainda.'
+  }</p>`;
 }
 
 function cardJogo(j) {
@@ -513,45 +531,71 @@ function telaJogos() {
 
 function telaEquipes() {
   const d = estado.dados;
-  const jogos = filtrarPeriodo(d.jogos, estado.periodo);
   const nova = estado.admin
     ? `<div class="acoes acoes-topo"><button type="button" class="btn btn-sec" data-acao="nova-equipe">${ic.mais}<span>Nova equipe</span></button></div>`
     : '';
-  let html = `<div class="secao-topo"><h2>Equipes</h2>${seletorPeriodo()}</div>${nova}`;
+  let html = `<div class="secao-topo"><h2>Equipes</h2></div>${nova}`;
   if (!d.equipes.length)
-    html += vazio(ic.pessoas, 'Nenhuma equipe cadastrada', estado.admin ? ' Toque em "Nova equipe" para montar a primeira.' : '');
-  else {
-    const tag = estado.admin ? 'button type="button"' : 'div';
-    const fim = estado.admin ? 'button' : 'div';
-    html += `<ul class="lista">${classificacaoEquipes(jogos, d.equipes)
-      .map(
-        (l, i) => `<li data-flip="e-${esc(l.id)}"><${tag} class="item" data-equipe="${esc(l.id)}">
-        <span class="pos">${l.j ? i + 1 : '–'}</span>
-        ${seloEquipe(l.equipe, 'eq-ic-g')}
-        <span class="item-princ"><strong>${esc(l.equipe.nome)}</strong>
-          <small>${esc(dupla(l.equipe.jogadores))}${l.j ? `, saldo ${sinal(l.saldo)}` : ', ainda não jogou'}</small>
-          ${l.j ? medidor(l.aprov) : ''}</span>
+    return html + vazio(ic.pessoas, 'Nenhuma equipe cadastrada', estado.admin ? ' Toque em "Nova equipe" para montar a primeira.' : '');
+  const tabela = new Map(classificacaoEquipes(d.jogos, d.equipes).map((l) => [l.id, l]));
+  const ordem = [...d.equipes].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
+  html += `<ul class="lista">${ordem
+    .map((eq) => {
+      const l = tabela.get(eq.id);
+      return `<li data-flip="e-${esc(eq.id)}"><button type="button" class="item" data-ver-equipe="${esc(eq.id)}">
+        ${seloEquipe(eq, 'eq-ic-g')}
+        <span class="item-princ"><strong>${esc(eq.nome)}</strong>
+          <small>${esc(dupla(eq.jogadores))}${l.j ? `, ${plural(l.j, 'jogo', 'jogos')}` : ', ainda não jogou'}</small></span>
         ${l.j ? `<span class="item-num">${l.v}<small>V</small> ${l.d}<small>D</small></span>` : ''}
-      </${fim}></li>`,
-      )
-      .join('')}</ul>`;
+      </button></li>`;
+    })
+    .join('')}</ul>`;
+  return (
+    html +
+    `<p class="nota">${estado.admin ? 'Toque numa equipe para ver os jogos dela ou mudar nome, ícone e jogadores. ' : ''}Se alguém trocar de equipe, os jogos antigos continuam com a equipe em que foram jogados.</p>`
+  );
+}
+
+function abrirPerfilEquipe(id) {
+  const d = estado.dados;
+  const eq = equipePorId(id);
+  if (!eq) return;
+  const tabela = classificacaoEquipes(d.jogos, d.equipes);
+  const posicao = tabela.findIndex((x) => x.id === id);
+  const l = tabela[posicao];
+  const hist = historicoEquipe(id, d.jogos);
+  const seq = sequenciaAtual(l.forma);
+  let html = `<div class="perfil-cab">${seloEquipe(eq, 'eq-ic-xg')}<p>${
+    l.j ? `<strong>${posicao + 1}º</strong> na classificação` : 'Ainda sem jogos registrados'
+  }<br>${esc(dupla(eq.jogadores))}</p></div>`;
+  if (l.j) {
+    html += `<div class="stats">
+      <div class="stat"><b data-conta="${l.j}">${l.j}</b><span>jogos</span></div>
+      <div class="stat"><b data-conta="${l.v}">${l.v}</b><span>vitórias</span></div>
+      <div class="stat"><b data-conta="${Math.round(l.aprov * 100)}" data-sufixo="%">${pct(l.aprov)}</b><span>aproveit.</span></div>
+      <div class="stat"><b class="${l.saldo > 0 ? 'saldo-pos' : l.saldo < 0 ? 'saldo-neg' : ''}" data-conta="${l.saldo}" data-sinal="1">${sinal(
+        l.saldo,
+      )}</b><span>saldo</span></div>
+    </div>`;
+    if (seq && seq.n >= 2)
+      html += `<div class="destaque-seq ${seq.tipo === 'D' ? 'ruim' : ''}">${seq.tipo === 'V' ? ic.fogo : ''}<span>${
+        seq.tipo === 'V' ? `Sequência de ${seq.n} vitórias seguidas` : `Vem de ${seq.n} derrotas seguidas`
+      }</span></div>`;
+    html += `<h3>Últimos jogos</h3>${hist
+      .slice(0, 10)
+      .map((h) => {
+        const adv = equipePorId(h.adversaria);
+        return `<div class="mini-jogo"><span>contra ${adv ? `${esc(adv.icone)} ${esc(adv.nome)}` : esc(dupla(h.adversarios))}
+          <small>${dataCurta(h.jogo.data)}</small></span>
+          <b class="${h.venceu ? 'v' : 'd'}">${h.pro} x ${h.contra}</b></div>`;
+      })
+      .join('')}`;
   }
-  html += `<p class="nota">A equipe soma os jogos registrados com ela. Se alguém trocar de equipe, os jogos antigos continuam onde estavam.</p>`;
-  const linhas = classificacaoDuplas(jogos, d.jogadores);
-  if (!linhas.length) return html;
-  return `${html}<h3 class="subtitulo">Todas as duplas que já jogaram</h3><ul class="lista">${linhas
-    .map(
-      (l, i) => `<li data-flip="d-${esc(l.id)}"><div class="item">
-      <span class="pos">${i + 1}</span>
-      ${parAvatares(l.ids, '')}
-      <span class="item-princ"><strong>${esc(l.nomes.join(' e '))}</strong>
-        <small>${plural(l.j, 'jogo', 'jogos')}, saldo ${sinal(l.saldo)}</small>
-        ${medidor(l.aprov)}</span>
-      <span class="item-num">${l.v}<small>V</small> ${l.d}<small>D</small></span>
-    </div></li>`,
-    )
-    .join('')}</ul>
-  <p class="nota">Toda combinação de parceiros conta como uma dupla, mesmo que tenha jogado uma vez só. A barra mostra o aproveitamento.</p>`;
+  if (estado.admin)
+    html += `<div class="acoes"><button type="button" class="btn btn-sec" data-editar-equipe>${ic.lapis}<span>Editar equipe</span></button></div>`;
+  abrirFolha(eq.nome, html, (el) => {
+    el.querySelector('[data-editar-equipe]')?.addEventListener('click', () => abrirEquipe(id));
+  });
 }
 
 // ---------- folhas: equipe (admin) ----------
@@ -637,17 +681,21 @@ function abrirEquipe(id) {
 
 function telaJogadores() {
   const d = estado.dados;
-  const tabela = new Map(classificacao(d.jogos, d.jogadores).map((l) => [l.id, l]));
-  const ordenar = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
+  const ranking = classificacao(d.jogos, d.jogadores);
+  const tabela = new Map(ranking.map((l, i) => [l.id, { ...l, pos: i + 1 }]));
+  const ordenar = (a, b) =>
+    (tabela.get(a.id)?.pos ?? Infinity) - (tabela.get(b.id)?.pos ?? Infinity) || a.nome.localeCompare(b.nome, 'pt-BR');
   const ativos = d.jogadores.filter((p) => p.ativo !== false).sort(ordenar);
   const inativos = d.jogadores.filter((p) => p.ativo === false).sort(ordenar);
 
   const item = (p) => {
     const l = tabela.get(p.id);
+    const eq = equipeDoJogador(p.id);
     return `<li data-flip="p-${esc(p.id)}"><button type="button" class="item ${p.ativo === false ? 'inativo' : ''}" data-jogador="${esc(p.id)}">
+      <span class="pos">${l ? l.pos : '–'}</span>
       ${avatar(p.nome)}
       <span class="item-princ"><strong>${esc(p.nome)}</strong>
-        <small>${l ? `${plural(l.j, 'jogo', 'jogos')}, ${pct(l.aprov)} de aproveitamento` : 'Ainda não jogou'}</small></span>
+        <small>${eq ? `${esc(eq.icone)} ${esc(eq.nome)}, ` : ''}${l ? `${plural(l.j, 'jogo', 'jogos')}, ${pct(l.aprov)}` : 'ainda não jogou'}</small></span>
       ${l ? `<span class="item-num">${l.v}<small>V</small> ${l.d}<small>D</small></span>` : ''}
     </button></li>`;
   };
@@ -661,10 +709,27 @@ function telaJogadores() {
 
   let html = `<div class="secao-topo"><h2>Jogadores</h2></div>${add}`;
   html += ativos.length
-    ? `<ul class="lista">${ativos.map(item).join('')}</ul>`
+    ? `<ul class="lista">${ativos.map(item).join('')}</ul>
+      <p class="nota">Desempenho de cada um, somando todos os jogos. Ordem: vitórias, aproveitamento, saldo de pontos e pontos feitos.</p>`
     : vazio(ic.pessoas, 'Nenhum jogador cadastrado', estado.admin ? ' Adicione os nomes da turma acima.' : '');
   if (inativos.length && estado.admin)
     html += `<h3 class="subtitulo">Fora da lista de jogos</h3><ul class="lista">${inativos.map(item).join('')}</ul>`;
+
+  const duplas = classificacaoDuplas(d.jogos, d.jogadores);
+  if (duplas.length)
+    html += `<h3 class="subtitulo">Duplas que já jogaram juntas</h3><ul class="lista">${duplas
+      .map(
+        (l, i) => `<li data-flip="d-${esc(l.id)}"><div class="item">
+        <span class="pos">${i + 1}</span>
+        ${parAvatares(l.ids, '')}
+        <span class="item-princ"><strong>${esc(l.nomes.join(' e '))}</strong>
+          <small>${plural(l.j, 'jogo', 'jogos')}, saldo ${sinal(l.saldo)}</small>
+          ${medidor(l.aprov)}</span>
+        <span class="item-num">${l.v}<small>V</small> ${l.d}<small>D</small></span>
+      </div></li>`,
+      )
+      .join('')}</ul>
+    <p class="nota">Toda combinação de parceiros conta, mesmo que não seja uma equipe fixa. A barra mostra o aproveitamento.</p>`;
   return html;
 }
 
@@ -680,7 +745,7 @@ function abrirPerfil(id) {
   const seq = sequenciaAtual(perfil.historico.map((h) => (h.venceu ? 'V' : 'D')).reverse());
 
   let html = `<div class="perfil-cab">${avatar(p.nome, 'av-g')}<p>${
-    l ? `<strong>${posicao + 1}º</strong> na tabela geral` : 'Ainda sem jogos registrados'
+    l ? `<strong>${posicao + 1}º</strong> entre os jogadores` : 'Ainda sem jogos registrados'
   }${equipeDoJogador(id) ? `<br>${esc(equipeDoJogador(id).icone)} ${esc(equipeDoJogador(id).nome)}` : ''}${
     p.ativo === false ? '<br>Fora da lista de jogos' : ''
   }</p></div>`;
@@ -1200,8 +1265,8 @@ conteudo.addEventListener('change', (e) => {
 });
 conteudo.addEventListener('click', (e) => {
   if (e.target.closest('[data-acao="nova-equipe"]')) return abrirEquipe(null);
-  const eqItem = e.target.closest('[data-equipe]');
-  if (eqItem && estado.admin) return abrirEquipe(eqItem.dataset.equipe);
+  const verEq = e.target.closest('[data-ver-equipe]');
+  if (verEq) return abrirPerfilEquipe(verEq.dataset.verEquipe);
   const jg = e.target.closest('[data-jogo]');
   if (jg && estado.admin) return abrirJogo(jg.dataset.jogo);
   const jd = e.target.closest('[data-jogador]');
@@ -1211,7 +1276,7 @@ conteudo.addEventListener('click', (e) => {
   }
 });
 conteudo.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.matches('tr[data-jogador]')) abrirPerfil(e.target.dataset.jogador);
+  if (e.key === 'Enter' && e.target.matches('tr[data-ver-equipe]')) abrirPerfilEquipe(e.target.dataset.verEquipe);
 });
 conteudo.addEventListener('submit', async (e) => {
   if (e.target.id !== 'form-add-jogador') return;

@@ -184,3 +184,26 @@ test('há ícones suficientes e sem repetição', () => {
 test('normalizar cria a lista de equipes', () => {
   assert.deepEqual(normalizar({}).equipes, []);
 });
+
+test('variação e histórico de equipes', async () => {
+  const { variacaoEquipes, historicoEquipe } = await import('../js/logic.js');
+  const eqs = [
+    { id: 'e1', nome: 'Equipe 1', jogadores: ['a', 'b'] },
+    { id: 'e2', nome: 'Equipe 2', jogadores: ['c', 'd'] },
+    { id: 'e3', nome: 'Equipe 3', jogadores: ['e', 'f'] },
+  ];
+  const jogos = [
+    { id: 'j1', data: '2026-12-01', a: ['a', 'b'], b: ['c', 'd'], equipeA: 'e1', equipeB: 'e2', placarA: 12, placarB: 5 },
+    { id: 'j2', data: '2026-12-08', a: ['c', 'd'], b: ['a', 'b'], equipeA: 'e2', equipeB: 'e1', placarA: 12, placarB: 3 },
+    { id: 'j3', data: '2026-12-08', a: ['c', 'd'], b: ['e', 'f'], equipeA: 'e2', equipeB: 'e3', placarA: 12, placarB: 10 },
+  ];
+  const v = variacaoEquipes(jogos, eqs);
+  assert.equal(v.get('e2'), 1);
+  assert.equal(v.get('e1'), -1);
+  assert.equal(v.get('e3'), 'novo');
+  const h = historicoEquipe('e1', jogos);
+  assert.deepEqual(h.map((x) => [x.jogo.id, x.pro, x.contra, x.venceu, x.adversaria]), [
+    ['j2', 3, 12, false, 'e2'],
+    ['j1', 12, 5, true, 'e2'],
+  ]);
+});

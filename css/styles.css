@@ -944,3 +944,10 @@ select.inp:focus { border-color: var(--tinta); outline: none; box-shadow: 0 0 0 
   *, *::before, *::after { animation: none !important; transition: none !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* equipes na classificação */
+.degrau .eq-pod { width: 52px; height: 52px; font-size: 1.7rem; margin-bottom: 6px; }
+.degrau.p1 .eq-pod { width: 64px; height: 64px; font-size: 2.1rem; background: var(--bola); box-shadow: 0 0 0 4px var(--bola-anel); }
+.eq-ic-xg { width: 64px; height: 64px; font-size: 2.1rem; background: var(--bola); box-shadow: 0 0 0 4px var(--bola-anel); }
+.c-nome .eq-nome { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.c-nome .eq-nome small { font-weight: 400; font-size: 0.8rem; color: var(--tinta-2); }

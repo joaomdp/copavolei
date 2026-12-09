@@ -300,3 +300,34 @@ export function classificacaoEquipes(jogos, equipes) {
     .map((l) => ({ ...l, equipe: porId.get(l.id) }))
     .sort((x, y) => (y.j > 0) - (x.j > 0) || comparar(x, y) || x.equipe.nome.localeCompare(y.equipe.nome, 'pt-BR', { numeric: true }));
 }
+
+/** Como variacaoPosicoes, mas para equipes. Só conta quem já jogou. */
+export function variacaoEquipes(jogos, equipes) {
+  const datas = [...new Set(jogos.map((j) => j.data))].sort();
+  if (datas.length < 2) return new Map();
+  const ultima = datas[datas.length - 1];
+  const pos = (js) =>
+    new Map(
+      classificacaoEquipes(js, equipes)
+        .filter((l) => l.j > 0)
+        .map((l, i) => [l.id, i]),
+    );
+  const antes = pos(jogos.filter((j) => j.data < ultima));
+  const agora = pos(jogos);
+  return new Map([...agora].map(([id, i]) => [id, antes.has(id) ? antes.get(id) - i : 'novo']));
+}
+
+/** Jogos de uma equipe, do mais recente para o mais antigo. */
+export function historicoEquipe(id, jogos) {
+  const lista = [];
+  for (const jogo of ordenarJogos(jogos)) {
+    let lado;
+    if (jogo.equipeA === id) lado = 'A';
+    else if (jogo.equipeB === id) lado = 'B';
+    else continue;
+    const [pro, contra, adv, advIds] =
+      lado === 'A' ? [jogo.placarA, jogo.placarB, jogo.equipeB, jogo.b] : [jogo.placarB, jogo.placarA, jogo.equipeA, jogo.a];
+    lista.push({ jogo, pro, contra, venceu: pro > contra, adversaria: adv ?? null, adversarios: advIds });
+  }
+  return lista.reverse();
+}
