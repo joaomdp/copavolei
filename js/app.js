@@ -394,20 +394,13 @@ function marcaVariacao(v) {
 
 // ---------- telas ----------
 function cartaoLider(l, sufixo) {
-  const animar = !estado.podioAnimado && !semMovimento.matches;
-  estado.podioAnimado = true;
-  return `<button type="button" class="lider ${animar ? 'animar' : ''}" data-ver-equipe="${esc(l.id)}" aria-label="Líder: ${esc(l.equipe.nome)}">
+  return `<button type="button" class="lider" data-ver-equipe="${esc(l.id)}">
     ${seloEquipe(l.equipe, 'eq-lider')}
     <span class="lider-txt">
-      <small>Líder${esc(sufixo)}</small>
-      <strong>${esc(l.equipe.nome)}</strong>
-      <span>${esc(dupla(l.equipe.jogadores))}</span>
+      <strong>${esc(l.equipe.nome)} lidera${esc(sufixo)}</strong>
+      <span>${plural(l.v, 'vitória', 'vitórias')} em ${plural(l.j, 'jogo', 'jogos')}, saldo de ${sinal(l.saldo)} pontos</span>
     </span>
-    <span class="lider-nums">
-      <span><b data-conta="${l.v}">${l.v}</b><small>vitórias</small></span>
-      <span><b data-conta="${Math.round(l.aprov * 100)}" data-sufixo="%">${pct(l.aprov)}</b><small>aproveit.</small></span>
-      <span><b data-conta="${l.saldo}" data-sinal="1">${sinal(l.saldo)}</b><small>saldo</small></span>
-    </span>
+    <svg class="lider-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
   </button>`;
 }
 
@@ -419,16 +412,15 @@ function numerosTemporada(jogos) {
   const venc = maior.placarA > maior.placarB ? [maior.a, maior.equipeA] : [maior.b, maior.equipeB];
   const nomeVenc = equipePorId(venc[1])?.nome ?? dupla(venc[0]);
   const placarMaior = `${Math.max(maior.placarA, maior.placarB)} x ${Math.min(maior.placarA, maior.placarB)}`;
-  const t = (valor, rotulo, extra = '') =>
-    `<div class="num"><b>${valor}</b><span>${rotulo}</span>${extra ? `<small>${esc(extra)}</small>` : ''}</div>`;
+  const linha = (rotulo, valor) => `<div class="kv"><dt>${rotulo}</dt><dd>${valor}</dd></div>`;
   return `<section class="cartao">
-    <header class="cartao-cab"><h3>Números da temporada</h3></header>
-    <div class="numeros">
-      ${t(jogos.length, 'jogos')}
-      ${t(rodadas, rodadas === 1 ? 'rodada' : 'rodadas')}
-      ${t((pontos / jogos.length).toFixed(1).replace('.', ','), 'pontos por jogo')}
-      ${t(placarMaior, 'maior vitória', nomeVenc)}
-    </div>
+    <header class="cartao-cab"><h3>Temporada</h3></header>
+    <dl class="kvs">
+      ${linha('Jogos', jogos.length)}
+      ${linha('Rodadas', rodadas)}
+      ${linha('Pontos por jogo', (pontos / jogos.length).toFixed(1).replace('.', ','))}
+      ${linha('Maior vitória', `<span class="kv-sub">${esc(nomeVenc)}</span> ${placarMaior}`)}
+    </dl>
   </section>`;
 }
 
@@ -463,8 +455,8 @@ function telaTabela() {
     : '';
 
   return `${topo}
-  ${lider}
   <section class="cartao cartao-tabela">
+  ${lider}
   <div class="tabela-wrap"><table>
     <thead><tr>
       <th class="c-pos" scope="col"><span aria-label="Posição">#</span></th>
@@ -502,7 +494,7 @@ function telaTabela() {
   </section>
   <p class="nota">${
     jogaram.length
-      ? 'Ordem: vitórias, aproveitamento, saldo de pontos e pontos feitos. As setas mostram quanto cada equipe subiu ou caiu na última rodada.'
+      ? 'Desempate: vitórias, aproveitamento, saldo, pontos feitos. Setas: mudança desde a rodada anterior.'
       : estado.admin
         ? 'Nenhum jogo ainda. Toque em "Registrar jogo" e escolha as duas equipes.'
         : 'Nenhum jogo registrado ainda.'
@@ -511,7 +503,7 @@ function telaTabela() {
   ${numerosTemporada(jogos)}`;
 }
 
-function cardJogo(j) {
+function cardJogo(j, i) {
   const aV = j.placarA > j.placarB;
   const lado = (ids, eqId, pts, venceu) => {
     const eq = equipePorId(eqId);
@@ -525,7 +517,7 @@ function cardJogo(j) {
   const recem = estado.recem === j.id ? 'recem' : '';
   return `<${tag} class="placar ${estado.admin ? 'editavel' : ''} ${recem}" data-jogo="${esc(j.id)}" data-flip="j-${esc(j.id)}"
       aria-label="${esc(rot(j.a, j.equipeA))} ${j.placarA} a ${j.placarB} ${esc(rot(j.b, j.equipeB))}${estado.admin ? '. Editar' : ''}">
-    <span class="placar-status">Fim</span>
+    <span class="placar-ordem" aria-hidden="true">${i + 1}</span>
     <span class="placar-lados">${lado(j.a, j.equipeA, j.placarA, aV)}${lado(j.b, j.equipeB, j.placarB, !aV)}</span>
   </${fim}>`;
 }
@@ -763,7 +755,7 @@ function telaJogadores() {
   let html = `<div class="secao-topo"><h2>Jogadores</h2></div>${add}`;
   html += ativos.length
     ? `<ul class="lista">${ativos.map(item).join('')}</ul>
-      <p class="nota">Desempenho de cada um, somando todos os jogos. Ordem: vitórias, aproveitamento, saldo de pontos e pontos feitos.</p>`
+      <p class="nota">Soma todos os jogos de cada um, com qualquer parceiro.</p>`
     : vazio(ic.pessoas, 'Nenhum jogador cadastrado', estado.admin ? ' Adicione os nomes da turma acima.' : '');
   if (inativos.length && estado.admin)
     html += `<h3 class="subtitulo">Fora da lista de jogos</h3><ul class="lista">${inativos.map(item).join('')}</ul>`;
@@ -782,7 +774,7 @@ function telaJogadores() {
       </div></li>`,
       )
       .join('')}</ul>
-    <p class="nota">Toda combinação de parceiros conta, mesmo que não seja uma equipe fixa. A barra mostra o aproveitamento.</p>`;
+    `;
   return html;
 }
 
