@@ -50,6 +50,9 @@ Faça isso em cada aparelho seu que for usar para editar. Para tirar o acesso, u
 ```bash
 npm run dev          # abre em http://localhost:5173
 npm test             # testes das regras e da tabela
+npm run versionar    # rode antes de publicar mudanças em CSS ou JS
 ```
+
+O GitHub Pages manda o navegador guardar cada arquivo por 10 minutos. O `npm run versionar` coloca no endereço de cada arquivo uma versão calculada pelo conteúdo (`js/app.js?v=…`). Assim, quem abre o site logo depois de uma publicação recebe o JavaScript e o CSS novos, e não uma mistura de versões.
 
 Para testar a edição sem GitHub, abra `http://localhost:5173/?modo=local`. Nesse modo os dados ficam só no navegador.

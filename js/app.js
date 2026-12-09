@@ -10,8 +10,8 @@ import {
   sequenciaAtual,
   variacaoPosicoes,
   iniciais,
-} from './logic.js';
-import * as store from './store.js';
+} from './logic.js?v=52954ec0';
+import * as store from './store.js?v=8af2a7d8';
 
 // ---------- estado ----------
 const estado = {
@@ -151,6 +151,7 @@ function aplicarTema(tema) {
   document.documentElement.dataset.tema = tema;
   $('meta[name="theme-color"]').content = corTema('--marinho');
   const b = $('#btn-tema');
+  if (!b) return; // HTML antigo ainda em cache, sem o botão
   const escuro = tema === 'escuro';
   b.innerHTML = escuro ? ic.sol : ic.lua;
   b.setAttribute('aria-label', escuro ? 'Usar tema claro' : 'Usar tema escuro');
@@ -181,7 +182,7 @@ function trocarTema(e) {
 }
 
 aplicarTema(temaAtual());
-$('#btn-tema').addEventListener('click', trocarTema);
+$('#btn-tema')?.addEventListener('click', trocarTema);
 // enquanto a pessoa não escolher um tema, acompanha o do aparelho
 temaDoAparelho.addEventListener('change', (e) => {
   let pref = null;
