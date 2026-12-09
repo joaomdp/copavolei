@@ -646,7 +646,8 @@ input:focus { border-color: var(--tinta); outline: none; box-shadow: 0 0 0 3px r
 .btn-perigo:hover { background: var(--perigo-hover); border-color: var(--perigo-borda); }
 .acoes { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 .acoes .btn { flex: 1; }
-.btn .giro { width: 18px; height: 18px; animation: girar .8s linear infinite; }
+.btn svg { width: 18px; height: 18px; flex: none; }
+.btn .giro { animation: girar .8s linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
 
 .erros {
@@ -751,6 +752,9 @@ input:focus { border-color: var(--tinta); outline: none; box-shadow: 0 0 0 3px r
 .chip:hover { border-color: var(--chip-hover); }
 .chip.usado { opacity: .38; }
 .chip .lado-tag { font-size: 0.72rem; color: var(--tinta-2); font-weight: 700; margin-left: -2px; }
+
+#link-texto { font-size: 14px; color: var(--tinta-2); margin-top: 4px; }
+#link-gerado .acoes { margin-top: 10px; }
 
 /* ---------- perfil ---------- */
 .perfil-cab { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }

@@ -201,3 +201,32 @@ export function iniciais(nome) {
   const b = partes.length > 1 ? partes[partes.length - 1][0] : partes[0][1] || '';
   return (a + b).toUpperCase();
 }
+
+// ---------- link de edição ----------
+// O acesso (token + repositório) vai depois do # do link. Essa parte nunca é
+// enviada a servidor nenhum; o app lê, guarda no aparelho e apaga do endereço.
+// Não é criptografia: quem tem o link consegue editar.
+
+const NOME_VALIDO = /^[A-Za-z0-9_.-]+$/;
+
+export function codificarAcesso({ token, owner, repo, branch = 'main' }) {
+  const json = JSON.stringify({ t: token, o: owner, r: repo, b: branch });
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function decodificarAcesso(codigo) {
+  try {
+    const b64 = String(codigo).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+    const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+    const cfg = { token: d.t, owner: d.o, repo: d.r, branch: d.b || 'main' };
+    if (typeof cfg.token !== 'string' || !cfg.token.trim()) return null;
+    if (![cfg.owner, cfg.repo, cfg.branch].every((x) => typeof x === 'string' && NOME_VALIDO.test(x))) return null;
+    return cfg;
+  } catch {
+    return null;
+  }
+}

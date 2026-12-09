@@ -36,7 +36,15 @@ Tabela e jogos do vôlei em dupla da semana. Abre no navegador (celular ou compu
    - **Registrar jogo**: data, as duas duplas e o placar. Para editar ou excluir, toque no placar.
    - **Lápis → Configurações**: nome da equipe, pontos da partida (12) e se tem vantagem de 2.
 
-Faça isso em cada aparelho seu que for usar para editar. Para tirar o acesso, use **Sair do modo de edição** ou apague o token no GitHub.
+### Ligar a edição em outro aparelho, sem digitar o token
+
+No aparelho que já está editando, toque no **lápis → Configurações → Criar link de edição** e compartilhe o link com você mesmo (WhatsApp, e-mail, o que preferir). Abra o link no outro aparelho: ele confere a chave com o GitHub, entra no modo de edição e apaga o link da barra de endereço.
+
+O link carrega a chave de acesso. A chave vai depois do `#`, parte que o navegador não envia ao servidor, mas quem tiver o link consegue editar. Mande só para você mesmo e apague a mensagem depois de usar.
+
+### Tirar o acesso
+
+Num aparelho, use **Sair do modo de edição**. Para cortar o acesso de todos os aparelhos e links de uma vez, apague o token no GitHub e crie outro.
 
 ## Regras usadas
 

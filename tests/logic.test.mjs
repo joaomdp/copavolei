@@ -114,3 +114,24 @@ test('iniciais', () => {
   assert.equal(iniciais('rafa'), 'RA');
   assert.equal(iniciais('  '), '?');
 });
+
+import { codificarAcesso, decodificarAcesso } from '../js/logic.js';
+
+test('link de edição: ida e volta preserva o acesso', () => {
+  const cfg = { token: 'github_pat_ABC_123', owner: 'joaomdp', repo: 'copavolei', branch: 'main' };
+  const cod = codificarAcesso(cfg);
+  assert.match(cod, /^[A-Za-z0-9_-]+$/, 'só caracteres seguros para URL');
+  assert.deepEqual(decodificarAcesso(cod), cfg);
+});
+
+test('link de edição: branch ausente vira main', () => {
+  const cod = codificarAcesso({ token: 't', owner: 'o', repo: 'r' });
+  assert.equal(decodificarAcesso(cod).branch, 'main');
+});
+
+test('link de edição: lixo ou campos faltando dá null', () => {
+  assert.equal(decodificarAcesso('nada-disso'), null);
+  assert.equal(decodificarAcesso(''), null);
+  assert.equal(decodificarAcesso(codificarAcesso({ token: '', owner: 'o', repo: 'r' })), null);
+  assert.equal(decodificarAcesso(codificarAcesso({ token: 't', owner: 'o/../x', repo: 'r' })), null);
+});

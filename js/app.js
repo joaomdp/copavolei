@@ -10,8 +10,10 @@ import {
   sequenciaAtual,
   variacaoPosicoes,
   iniciais,
-} from './logic.js?v=52954ec0';
-import * as store from './store.js?v=8af2a7d8';
+  codificarAcesso,
+  decodificarAcesso,
+} from './logic.js?v=e3c842db';
+import * as store from './store.js?v=1d8cbaef';
 
 // ---------- estado ----------
 const estado = {
@@ -58,6 +60,9 @@ const ic = {
   pessoas: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.6"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6M14.5 14.3c.8-.3 1.6-.4 2.5-.4 2.7 0 4.5 2 4.5 5"/></svg>',
   lua: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
   sol: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.5 12h-2M21.5 12h-2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>',
+  link: '<svg viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>',
+  compartilhar: '<svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>',
+  copiar: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
   fogo: '<svg viewBox="0 0 24 24"><path d="M12 21c-4 0-7-2.7-7-6.5 0-3.2 2.3-5 3.5-7.5.6 1.6 1.6 2.5 2.5 3 0-3 1.5-5.5 4-7 0 3 4 5.6 4 11 0 4-3 7-7 7z"/></svg>',
 };
 
@@ -902,6 +907,17 @@ function abrirConfigGrupo() {
       <span>Jogo com vantagem<br><small>Se empatar perto do fim, segue até alguém abrir 2 pontos (ex.: 14 x 12).</small></span></label>
     <div class="acoes"><button class="btn" type="submit">Salvar configurações</button></div>
   </form>
+  ${
+    store.modoLocal
+      ? ''
+      : `<h3>Editar em outro aparelho</h3>
+  <p class="nota">Crie um link e abra no outro aparelho: ele entra no modo de edição sem precisar do token. Quem tiver o link também consegue editar, então mande só para você mesmo.</p>
+  <div class="acoes"><button type="button" class="btn btn-sec" data-acao="link">${ic.link}<span>Criar link de edição</span></button></div>
+  <div id="link-gerado" hidden>
+    <input type="text" id="link-texto" readonly aria-label="Link de edição" spellcheck="false">
+    <div class="acoes"></div>
+  </div>`
+  }
   <h3>Cópia de segurança</h3>
   <p class="nota">Baixe todos os jogos e jogadores num arquivo.</p>
   <div class="acoes"><button type="button" class="btn btn-sec" data-acao="baixar">Baixar dados (.json)</button></div>
@@ -923,6 +939,33 @@ function abrirConfigGrupo() {
         'Configurações salvas.',
       );
       if (ok) fecharFolha();
+    });
+    el.querySelector('[data-acao="link"]')?.addEventListener('click', (e) => {
+      const cfg = store.lerConfig();
+      if (!cfg?.token) return avisar('Este aparelho não tem o token salvo.', true);
+      const link = `${location.origin}${location.pathname}#entrar=${codificarAcesso(cfg)}`;
+      const caixa = el.querySelector('#link-gerado');
+      const campo = el.querySelector('#link-texto');
+      campo.value = link;
+      caixa.querySelector('.acoes').innerHTML =
+        (navigator.share ? `<button type="button" class="btn" data-link="compartilhar">${ic.compartilhar}<span>Compartilhar</span></button>` : '') +
+        `<button type="button" class="btn ${navigator.share ? 'btn-sec' : ''}" data-link="copiar">${ic.copiar}<span>Copiar link</span></button>`;
+      caixa.hidden = false;
+      e.currentTarget.closest('.acoes').hidden = true;
+      campo.focus();
+      campo.select();
+      caixa.querySelector('[data-link="compartilhar"]')?.addEventListener('click', () =>
+        navigator.share({ title: `Editar ${estado.dados.grupo.nome}`, url: link }).catch(() => {}),
+      );
+      caixa.querySelector('[data-link="copiar"]').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(link);
+        } catch {
+          campo.select();
+          document.execCommand('copy');
+        }
+        avisar('Link copiado. Abra no outro aparelho.');
+      });
     });
     el.querySelector('[data-acao="baixar"]').addEventListener('click', () => {
       const blob = new Blob([JSON.stringify(estado.dados, null, 2)], { type: 'application/json' });
@@ -1017,7 +1060,26 @@ conteudo.addEventListener('submit', async (e) => {
   }
 });
 
+/** Se o endereço traz #entrar=..., liga o modo de edição neste aparelho e apaga o link do endereço. */
+async function entrarPorLink() {
+  const m = location.hash.match(/^#entrar=([A-Za-z0-9_-]+)$/);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search + '#' + estado.aba);
+  if (store.modoLocal) return;
+  const cfg = decodificarAcesso(m[1]);
+  if (!cfg) return avisar('Este link de edição está incompleto. Gere outro nas Configurações.', true);
+  avisar('Conferindo o link de edição…');
+  const erro = await store.testarConfig(cfg);
+  if (erro) return avisar(`O link de edição não funcionou: ${erro}`, true);
+  store.salvarConfig(cfg);
+  estado.admin = true;
+  await recarregar();
+  render();
+  avisar('Modo de edição ligado neste aparelho.');
+}
+
 window.addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#entrar=')) return entrarPorLink();
   const a = lerAbaDaUrl();
   if (a !== estado.aba) irPara(a);
 });
@@ -1044,3 +1106,4 @@ document.addEventListener('visibilitychange', () => {
 });
 
 recarregar();
+entrarPorLink();
