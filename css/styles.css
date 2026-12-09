@@ -189,9 +189,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 }
 .marca-app {
   flex: none;
-  width: 46px; height: 46px;
-  border-radius: 14px;
-  box-shadow: 0 0 0 2px rgba(255,255,255,.18);
+  width: 48px; height: 48px;
 }
 .topo-txt { flex: 1; min-width: 0; }
 .topo h1 {
