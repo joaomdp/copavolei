@@ -135,3 +135,52 @@ test('link de edição: lixo ou campos faltando dá null', () => {
   assert.equal(decodificarAcesso(codificarAcesso({ token: '', owner: 'o', repo: 'r' })), null);
   assert.equal(decodificarAcesso(codificarAcesso({ token: 't', owner: 'o/../x', repo: 'r' })), null);
 });
+
+import { classificacaoEquipes, equipeDoPar, validarEquipe, ICONES_EQUIPE } from '../js/logic.js';
+
+const equipes = [
+  { id: 'e1', nome: 'Equipe 1', icone: '🦈', jogadores: ['ana', 'bia'] },
+  { id: 'e2', nome: 'Equipe 2', icone: '🔥', jogadores: ['caio', 'duda'] },
+  { id: 'e3', nome: 'Equipe 3', icone: '⚡', jogadores: ['eva', 'fabi'] },
+];
+
+test('equipeDoPar acha a equipe em qualquer ordem', () => {
+  assert.equal(equipeDoPar(['bia', 'ana'], equipes), 'e1');
+  assert.equal(equipeDoPar(['ana', 'caio'], equipes), null);
+});
+
+test('classificação por equipe usa a equipe gravada no jogo e lista quem ainda não jogou', () => {
+  const js = [
+    { id: '1', data: '2026-12-03', criadoEm: 1, a: ['ana', 'bia'], b: ['caio', 'duda'], equipeA: 'e1', equipeB: 'e2', placarA: 12, placarB: 8 },
+    { id: '2', data: '2026-12-03', criadoEm: 2, a: ['caio', 'duda'], b: ['ana', 'bia'], equipeA: 'e2', equipeB: 'e1', placarA: 12, placarB: 10 },
+    { id: '3', data: '2026-12-10', criadoEm: 3, a: ['bia', 'zeca'], b: ['caio', 'duda'], equipeA: 'e1', equipeB: 'e2', placarA: 12, placarB: 4 },
+    { id: '4', data: '2026-12-10', criadoEm: 4, a: ['ana', 'caio'], b: ['bia', 'duda'], placarA: 12, placarB: 4 },
+  ];
+  const t = classificacaoEquipes(js, equipes);
+  assert.deepEqual(t.map((l) => l.id), ['e1', 'e2', 'e3']);
+  assert.equal(t[0].v, 2); // jogo 3 conta para a e1 mesmo com o Zeca no lugar da Ana
+  assert.equal(t[0].j, 3);
+  assert.equal(t[0].saldo, 4 - 2 + 8);
+  assert.equal(t[2].j, 0); // e3 ainda não jogou, mas aparece
+});
+
+test('validarEquipe exige nome, 2 jogadores diferentes e ninguém em duas equipes', () => {
+  assert.deepEqual(validarEquipe({ id: 'n', nome: 'Nova', jogadores: ['gil', 'hugo'] }, equipes), []);
+  assert.ok(validarEquipe({ id: 'n', nome: '', jogadores: ['gil', 'hugo'] }, equipes).length);
+  assert.ok(validarEquipe({ id: 'n', nome: 'Nova', jogadores: ['gil', 'gil'] }, equipes).length);
+  assert.ok(validarEquipe({ id: 'n', nome: 'Nova', jogadores: ['gil', ''] }, equipes).length);
+  const erros = validarEquipe({ id: 'n', nome: 'Nova', jogadores: ['ana', 'hugo'] }, equipes);
+  assert.equal(erros.length, 1);
+  assert.match(erros[0], /Equipe 1/);
+  // editar a própria equipe não conflita com ela mesma
+  assert.deepEqual(validarEquipe({ id: 'e1', nome: 'Equipe 1', jogadores: ['ana', 'bia'] }, equipes), []);
+});
+
+test('há ícones suficientes e sem repetição', () => {
+  assert.ok(ICONES_EQUIPE.length >= 16);
+  assert.equal(new Set(ICONES_EQUIPE).size, ICONES_EQUIPE.length);
+});
+
+test('normalizar cria a lista de equipes', () => {
+  assert.deepEqual(normalizar({}).equipes, []);
+});

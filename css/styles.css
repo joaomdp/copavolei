@@ -756,6 +756,53 @@ input:focus { border-color: var(--tinta); outline: none; box-shadow: 0 0 0 3px r
 #link-texto { font-size: 14px; color: var(--tinta-2); margin-top: 4px; }
 #link-gerado .acoes { margin-top: 10px; }
 
+/* ---------- equipes ---------- */
+.eq-ic {
+  display: inline-grid; place-items: center;
+  width: 1.5em; height: 1.5em;
+  border-radius: 50%;
+  background: var(--av-bg);
+  font-size: 0.95em;
+  line-height: 1;
+  flex: none;
+}
+.eq-ic-g { width: 44px; height: 44px; font-size: 1.45rem; }
+.chip-eq { padding-left: 6px; }
+.chip-eq .eq-ic { width: 32px; height: 32px; font-size: 1.05rem; }
+.lado .nomes small { display: block; font-size: 0.82rem; font-weight: 500; color: var(--placar-nome); margin-top: 1px; }
+.lado .eq-linha { display: flex; align-items: center; gap: 8px; }
+.lado .eq-ic { background: rgba(255,255,255,.1); }
+.acoes-topo { margin: -4px 0 14px; }
+.icones-campo { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+.icones-campo legend { font-weight: 600; font-size: 0.9rem; margin-bottom: 6px; padding: 0; }
+.icones { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; }
+.icone-op { position: relative; }
+.icone-op input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.icone-op span {
+  display: grid; place-items: center;
+  height: 46px;
+  border-radius: 12px;
+  border: 1px solid var(--linha);
+  background: var(--campo);
+  font-size: 1.4rem;
+  transition: transform .15s var(--suave), border-color .15s, box-shadow .15s;
+}
+.icone-op input:checked + span { border-color: var(--bola); box-shadow: 0 0 0 3px rgba(245,197,24,.55); transform: scale(1.06); }
+.icone-op input:focus-visible + span { outline: 3px solid var(--bola); outline-offset: 2px; }
+.dois { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+select.inp {
+  width: 100%;
+  min-height: 48px;
+  appearance: none;
+  border: 1px solid var(--borda-campo);
+  border-radius: 12px;
+  background: var(--campo) var(--seta) no-repeat right 12px center;
+  color: var(--tinta);
+  padding: 10px 32px 10px 12px;
+  font-size: 16px;
+}
+select.inp:focus { border-color: var(--tinta); outline: none; box-shadow: 0 0 0 3px rgba(245,197,24,.55); }
+
 /* ---------- perfil ---------- */
 .perfil-cab { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
 .perfil-cab .av { background: var(--bola); color: var(--sobre-bola); }

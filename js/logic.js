@@ -9,6 +9,7 @@ export function dadosVazios() {
     versao: 1,
     grupo: { nome: 'Vôlei da semana', pontos: 12, vantagem: false },
     jogadores: [],
+    equipes: [],
     jogos: [],
   };
 }
@@ -20,6 +21,7 @@ export function normalizar(d) {
     versao: 1,
     grupo: { ...base.grupo, ...(d.grupo || {}) },
     jogadores: Array.isArray(d.jogadores) ? d.jogadores : [],
+    equipes: Array.isArray(d.equipes) ? d.equipes : [],
     jogos: Array.isArray(d.jogos) ? d.jogos : [],
   };
 }
@@ -229,4 +231,72 @@ export function decodificarAcesso(codigo) {
   } catch {
     return null;
   }
+}
+
+// ---------- equipes ----------
+// Equipe = nome + ícone + 2 jogadores. O jogo guarda a equipe de cada lado
+// (equipeA/equipeB) no momento em que foi registrado; trocar alguém de equipe
+// depois não muda o histórico.
+
+export const ICONES_EQUIPE = [
+  '🦈', '🔥', '⚡', '🌊', '🦅', '🐯', '🦁', '🐺', '🐉', '🚀', '☀️', '🌴',
+  '🥥', '💥', '🎯', '👑', '🐙', '🦂', '🌪️', '🏐', '🦍', '🐊', '🍍', '🌵',
+];
+
+export function iconesAleatorios(n, usados = []) {
+  const livres = ICONES_EQUIPE.filter((i) => !usados.includes(i));
+  const lista = livres.length >= n ? livres : [...ICONES_EQUIPE];
+  for (let i = lista.length - 1; i > 0; i--) {
+    const k = Math.floor(Math.random() * (i + 1));
+    [lista[i], lista[k]] = [lista[k], lista[i]];
+  }
+  return lista.slice(0, n);
+}
+
+/** Id da equipe cuja formação atual é exatamente este par (em qualquer ordem), ou null. */
+export function equipeDoPar(ids, equipes) {
+  const k = chaveDupla(ids[0], ids[1]);
+  return equipes.find((e) => chaveDupla(e.jogadores[0], e.jogadores[1]) === k)?.id ?? null;
+}
+
+export function validarEquipe(equipe, equipes, nomeDe = (id) => id) {
+  const erros = [];
+  if (!String(equipe.nome || '').trim()) erros.push('Dê um nome para a equipe.');
+  const [p1, p2] = equipe.jogadores || [];
+  if (!p1 || !p2) erros.push('Escolha os 2 jogadores da equipe.');
+  else if (p1 === p2) erros.push('Escolha 2 jogadores diferentes.');
+  else
+    for (const p of [p1, p2]) {
+      const outra = equipes.find((e) => e.id !== equipe.id && e.jogadores.includes(p));
+      if (outra) erros.push(`${nomeDe(p)} já está na ${outra.nome}. Tire de lá primeiro.`);
+    }
+  if (equipes.some((e) => e.id !== equipe.id && e.nome.trim().toLowerCase() === String(equipe.nome).trim().toLowerCase()))
+    erros.push('Já existe uma equipe com esse nome.');
+  return erros;
+}
+
+/** Classificação por equipe. Equipes sem jogos aparecem no fim, com 0 jogos. */
+export function classificacaoEquipes(jogos, equipes) {
+  const mapa = new Map(equipes.map((e) => [e.id, linhaVazia(e.id)]));
+  for (const jogo of ordenarJogos(jogos)) {
+    const lados = [
+      [jogo.equipeA, jogo.placarA, jogo.placarB],
+      [jogo.equipeB, jogo.placarB, jogo.placarA],
+    ];
+    for (const [id, pro, contra] of lados) {
+      if (!id || !mapa.has(id)) continue;
+      const l = mapa.get(id);
+      const venceu = pro > contra;
+      l.j++;
+      venceu ? l.v++ : l.d++;
+      l.pp += pro;
+      l.pc += contra;
+      l.forma.push(venceu ? 'V' : 'D');
+    }
+  }
+  const porId = new Map(equipes.map((e) => [e.id, e]));
+  return [...mapa.values()]
+    .map(fechar)
+    .map((l) => ({ ...l, equipe: porId.get(l.id) }))
+    .sort((x, y) => (y.j > 0) - (x.j > 0) || comparar(x, y) || x.equipe.nome.localeCompare(y.equipe.nome, 'pt-BR', { numeric: true }));
 }
