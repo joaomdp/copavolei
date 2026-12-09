@@ -1,0 +1,10 @@
+{
+  "versao": 1,
+  "grupo": {
+    "nome": "Vôlei da semana",
+    "pontos": 12,
+    "vantagem": false
+  },
+  "jogadores": [],
+  "jogos": []
+}
