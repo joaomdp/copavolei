@@ -89,3 +89,28 @@ test('normalizar completa campos faltando', () => {
   assert.equal(d.grupo.pontos, 12);
   assert.deepEqual(d.jogos, []);
 });
+
+import { variacaoPosicoes, iniciais } from '../js/logic.js';
+
+test('variação de posição compara com antes da última data', () => {
+  const v = variacaoPosicoes(jogos, jogadores);
+  // antes de 03/12: ana=1º, bia=2º, caio=3º, duda=4º (ordem por nome no empate)
+  // agora: bia, ana, duda, caio
+  assert.equal(v.get('bia'), 1);
+  assert.equal(v.get('ana'), -1);
+  assert.equal(v.get('duda'), 1);
+  assert.equal(v.get('caio'), -1);
+});
+
+test('variação: novo jogador e uma data só', () => {
+  const extra = [...jogos, { id: '4', data: '2026-12-10', criadoEm: 4, a: ['eva', 'ana'], b: ['bia', 'caio'], placarA: 12, placarB: 2 }];
+  const v = variacaoPosicoes(extra, [...jogadores, { id: 'eva', nome: 'eva' }]);
+  assert.equal(v.get('eva'), 'novo');
+  assert.equal(variacaoPosicoes(jogos.slice(0, 1), jogadores).size, 0);
+});
+
+test('iniciais', () => {
+  assert.equal(iniciais('João Pedro Silva'), 'JS');
+  assert.equal(iniciais('rafa'), 'RA');
+  assert.equal(iniciais('  '), '?');
+});

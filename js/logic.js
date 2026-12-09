@@ -179,3 +179,25 @@ export function sequenciaAtual(forma) {
   for (let i = forma.length - 1; i >= 0 && forma[i] === ult; i--) n++;
   return { tipo: ult, n };
 }
+
+/**
+ * Quanto cada jogador subiu (+) ou desceu (-) na tabela em relação a antes da
+ * última data jogada. Quem estreou na última data recebe 'novo'.
+ * Retorna Map id -> número | 'novo'. Vazio se só houver uma data.
+ */
+export function variacaoPosicoes(jogos, jogadores) {
+  const datas = [...new Set(jogos.map((j) => j.data))].sort();
+  if (datas.length < 2) return new Map();
+  const ultima = datas[datas.length - 1];
+  const antes = new Map(classificacao(jogos.filter((j) => j.data < ultima), jogadores).map((l, i) => [l.id, i]));
+  const agora = classificacao(jogos, jogadores);
+  return new Map(agora.map((l, i) => [l.id, antes.has(l.id) ? antes.get(l.id) - i : 'novo']));
+}
+
+export function iniciais(nome) {
+  const partes = String(nome || '').trim().split(/\s+/).filter(Boolean);
+  if (!partes.length) return '?';
+  const a = partes[0][0];
+  const b = partes.length > 1 ? partes[partes.length - 1][0] : partes[0][1] || '';
+  return (a + b).toUpperCase();
+}
