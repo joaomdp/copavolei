@@ -47,7 +47,6 @@
       "ativo": true
     }
   ],
-  "jogos": [],
   "equipes": [
     {
       "id": "e_mxgpe99vk9jp8",
@@ -84,6 +83,25 @@
         "p_mxgpe99vafo4g",
         "p_mxgpe99vydxzc"
       ]
+    }
+  ],
+  "jogos": [
+    {
+      "id": "j_mxgpn0zdd8lx4",
+      "data": "2026-12-09",
+      "a": [
+        "p_mxgpe99vwg6n4",
+        "p_mxgpe99vg3oiw"
+      ],
+      "b": [
+        "p_mxgpe99vaxewu",
+        "p_mxgpe99vpfd24"
+      ],
+      "placarA": 12,
+      "placarB": 10,
+      "equipeA": "e_mxgpe99vnzie8",
+      "equipeB": "e_mxgpe99v0n8xt",
+      "criadoEm": 1796855950777
     }
   ]
 }
