@@ -19,8 +19,8 @@ import {
   chaveDupla,
   ICONES_EQUIPE,
   iconesAleatorios,
-} from './logic.js?v=59b000a9';
-import * as store from './store.js?v=654fd201';
+} from './logic.js?v=83a5ba5d';
+import * as store from './store.js?v=9a5d301c';
 
 // ---------- estado ----------
 const estado = {
@@ -323,9 +323,15 @@ function renderTopo() {
   $('#nome-grupo').textContent = d.grupo.nome;
   document.title = d.grupo.nome;
   const datas = [...new Set(d.jogos.map((j) => j.data))].sort();
-  $('#resumo').textContent = d.jogos.length
-    ? `${plural(d.jogos.length, 'jogo', 'jogos')}, última rodada em ${diaMes(datas.at(-1))}`
-    : 'Nenhum jogo registrado ainda';
+  const ativos = d.jogadores.filter((p) => p.ativo !== false).length;
+  $('#resumo').textContent = [
+    d.equipes.length ? plural(d.equipes.length, 'equipe', 'equipes') : null,
+    ativos ? plural(ativos, 'jogador', 'jogadores') : null,
+    d.jogos.length ? `última rodada em ${diaMes(datas.at(-1))}` : 'nenhum jogo ainda',
+  ]
+    .filter(Boolean)
+    .join(', ')
+    .replace(/^./, (c) => c.toUpperCase());
   const b = $('#btn-admin');
   b.innerHTML = estado.admin ? ic.lapis : ic.cadeado;
   b.classList.toggle('ativo', estado.admin);
@@ -387,25 +393,43 @@ function marcaVariacao(v) {
 }
 
 // ---------- telas ----------
-function podio(itens) {
-  const top = itens.slice(0, 3);
-  const ordem = [top[1], top[0], top[2]];
-  const classes = ['p2', 'p1', 'p3'];
-  const nums = [2, 1, 3];
+function cartaoLider(l, sufixo) {
   const animar = !estado.podioAnimado && !semMovimento.matches;
   estado.podioAnimado = true;
-  return `<div class="podio ${animar ? 'animar' : ''}" aria-label="Pódio">
-    ${ordem
-      .map(
-        (l, i) => `<button type="button" class="degrau ${classes[i]}" ${l.attr} aria-label="${nums[i]}º lugar: ${esc(l.nome)}">
-        ${l.visual}
-        <span class="nome">${esc(l.nome)}</span>
-        <span class="rec">${l.v}V ${l.d}D, ${pct(l.aprov)}</span>
-        <span class="bloco" aria-hidden="true">${nums[i]}</span>
-      </button>`,
-      )
-      .join('')}
-  </div>`;
+  return `<button type="button" class="lider ${animar ? 'animar' : ''}" data-ver-equipe="${esc(l.id)}" aria-label="Líder: ${esc(l.equipe.nome)}">
+    ${seloEquipe(l.equipe, 'eq-lider')}
+    <span class="lider-txt">
+      <small>Líder${esc(sufixo)}</small>
+      <strong>${esc(l.equipe.nome)}</strong>
+      <span>${esc(dupla(l.equipe.jogadores))}</span>
+    </span>
+    <span class="lider-nums">
+      <span><b data-conta="${l.v}">${l.v}</b><small>vitórias</small></span>
+      <span><b data-conta="${Math.round(l.aprov * 100)}" data-sufixo="%">${pct(l.aprov)}</b><small>aproveit.</small></span>
+      <span><b data-conta="${l.saldo}" data-sinal="1">${sinal(l.saldo)}</b><small>saldo</small></span>
+    </span>
+  </button>`;
+}
+
+function numerosTemporada(jogos) {
+  if (!jogos.length) return '';
+  const rodadas = new Set(jogos.map((j) => j.data)).size;
+  const pontos = jogos.reduce((s, j) => s + j.placarA + j.placarB, 0);
+  const maior = [...jogos].sort((a, b) => Math.abs(b.placarA - b.placarB) - Math.abs(a.placarA - a.placarB))[0];
+  const venc = maior.placarA > maior.placarB ? [maior.a, maior.equipeA] : [maior.b, maior.equipeB];
+  const nomeVenc = equipePorId(venc[1])?.nome ?? dupla(venc[0]);
+  const placarMaior = `${Math.max(maior.placarA, maior.placarB)} x ${Math.min(maior.placarA, maior.placarB)}`;
+  const t = (valor, rotulo, extra = '') =>
+    `<div class="num"><b>${valor}</b><span>${rotulo}</span>${extra ? `<small>${esc(extra)}</small>` : ''}</div>`;
+  return `<section class="cartao">
+    <header class="cartao-cab"><h3>Números da temporada</h3></header>
+    <div class="numeros">
+      ${t(jogos.length, 'jogos')}
+      ${t(rodadas, rodadas === 1 ? 'rodada' : 'rodadas')}
+      ${t((pontos / jogos.length).toFixed(1).replace('.', ','), 'pontos por jogo')}
+      ${t(placarMaior, 'maior vitória', nomeVenc)}
+    </div>
+  </section>`;
 }
 
 function telaTabela() {
@@ -424,71 +448,76 @@ function telaTabela() {
   const linhas = classificacaoEquipes(jogos, d.equipes);
   const varia = variacaoEquipes(jogos, d.equipes);
   const jogaram = linhas.filter((l) => l.j > 0);
-  const pod =
-    jogaram.length >= 3
-      ? podio(
-          jogaram.map((l) => ({
-            ...l,
-            nome: l.equipe.nome,
-            visual: seloEquipe(l.equipe, 'eq-pod'),
-            attr: `data-ver-equipe="${esc(l.id)}"`,
-          })),
-        )
-      : '';
+  const sufixo = estado.periodo === 'tudo' ? '' : ` em ${nomeMes(estado.periodo).toLowerCase()}`;
+  const lider = jogaram.length ? cartaoLider(jogaram[0], sufixo) : '';
+
+  const datas = [...new Set(jogos.map((j) => j.data))].sort();
+  const ultima = datas.at(-1);
+  const daRodada = ultima ? ordenarJogos(jogos.filter((j) => j.data === ultima)) : [];
+  const rodada = daRodada.length
+    ? `<section class="cartao">
+      <header class="cartao-cab"><h3>Última rodada</h3><span>${esc(nomeDia(ultima))}</span></header>
+      <div class="jogos-grade">${daRodada.map(cardJogo).join('')}</div>
+      <button type="button" class="cartao-mais" data-ir="jogos">Ver todos os jogos</button>
+    </section>`
+    : '';
+
   return `${topo}
-  ${pod}
+  ${lider}
+  <section class="cartao cartao-tabela">
   <div class="tabela-wrap"><table>
     <thead><tr>
       <th class="c-pos" scope="col"><span aria-label="Posição">#</span></th>
       <th class="c-nome" scope="col">Equipe</th>
-      <th scope="col"><abbr title="Vitórias">V</abbr></th>
       <th scope="col"><abbr title="Jogos">J</abbr></th>
-      <th class="so-largo" scope="col"><abbr title="Derrotas">D</abbr></th>
-      <th scope="col"><abbr title="Aproveitamento">%</abbr></th>
+      <th scope="col"><abbr title="Vitórias">V</abbr></th>
+      <th scope="col"><abbr title="Derrotas">D</abbr></th>
       <th class="so-largo" scope="col"><abbr title="Pontos feitos">PF</abbr></th>
       <th class="so-largo" scope="col"><abbr title="Pontos sofridos">PS</abbr></th>
       <th scope="col"><abbr title="Saldo de pontos">SP</abbr></th>
+      <th class="so-medio" scope="col"><abbr title="Aproveitamento">%</abbr></th>
       <th class="so-largo c-ult" scope="col">Últimos</th>
     </tr></thead>
     <tbody>
     ${linhas
       .map(
-        (l, i) => `<tr data-ver-equipe="${esc(l.id)}" data-flip="${esc(l.id)}" class="${i === 0 && l.j ? 'lider' : ''}" tabindex="0">
+        (l, i) => `<tr data-ver-equipe="${esc(l.id)}" data-flip="${esc(l.id)}" class="${i === 0 && l.j ? 'lider-linha' : ''}" tabindex="0">
         <td class="c-pos"><span class="pos-n">${l.j ? i + 1 : '–'}</span>${marcaVariacao(varia.get(l.id))}</td>
         <td class="c-nome"><span class="linha-nome">${seloEquipe(l.equipe)}<span class="eq-nome">${esc(l.equipe.nome)}<small>${esc(
           dupla(l.equipe.jogadores),
         )}</small></span></span></td>
-        <td class="c-v">${l.v}</td>
         <td>${l.j}</td>
-        <td class="so-largo">${l.d}</td>
-        <td>${l.j ? pct(l.aprov) : '–'}</td>
+        <td class="c-v">${l.v}</td>
+        <td>${l.d}</td>
         <td class="so-largo">${l.pp}</td>
         <td class="so-largo">${l.pc}</td>
         <td class="${l.saldo > 0 ? 'saldo-pos' : l.saldo < 0 ? 'saldo-neg' : ''}">${sinal(l.saldo)}</td>
+        <td class="so-medio">${l.j ? pct(l.aprov) : '–'}</td>
         <td class="so-largo c-ult">${forma(l.forma)}</td>
       </tr>`,
       )
       .join('')}
     </tbody>
   </table></div>
+  </section>
   <p class="nota">${
     jogaram.length
       ? 'Ordem: vitórias, aproveitamento, saldo de pontos e pontos feitos. As setas mostram quanto cada equipe subiu ou caiu na última rodada.'
       : estado.admin
         ? 'Nenhum jogo ainda. Toque em "Registrar jogo" e escolha as duas equipes.'
         : 'Nenhum jogo registrado ainda.'
-  }</p>`;
+  }</p>
+  ${rodada}
+  ${numerosTemporada(jogos)}`;
 }
 
 function cardJogo(j) {
   const aV = j.placarA > j.placarB;
   const lado = (ids, eqId, pts, venceu) => {
     const eq = equipePorId(eqId);
-    const nomes = eq
-      ? `<span class="eq-linha">${seloEquipe(eq)}<span>${esc(eq.nome)}</span></span><small>${esc(dupla(ids))}</small>`
-      : esc(dupla(ids));
-    return `<span class="lado ${venceu ? 'venceu' : ''}">
-      <span class="marca"></span><span class="nomes">${nomes}</span><span class="pts">${pts}</span></span>`;
+    const id = eq ? seloEquipe(eq) : parAvatares(ids);
+    const nomes = eq ? `<strong>${esc(eq.nome)}</strong><small>${esc(dupla(ids))}</small>` : `<strong>${esc(dupla(ids))}</strong>`;
+    return `<span class="lado ${venceu ? 'venceu' : ''}">${id}<span class="nomes">${nomes}</span><span class="pts">${pts}</span></span>`;
   };
   const rot = (ids, eqId) => (equipePorId(eqId) ? `${equipePorId(eqId).nome} (${dupla(ids)})` : dupla(ids));
   const tag = estado.admin ? 'button type="button"' : 'div';
@@ -496,7 +525,8 @@ function cardJogo(j) {
   const recem = estado.recem === j.id ? 'recem' : '';
   return `<${tag} class="placar ${estado.admin ? 'editavel' : ''} ${recem}" data-jogo="${esc(j.id)}" data-flip="j-${esc(j.id)}"
       aria-label="${esc(rot(j.a, j.equipeA))} ${j.placarA} a ${j.placarB} ${esc(rot(j.b, j.equipeB))}${estado.admin ? '. Editar' : ''}">
-    ${lado(j.a, j.equipeA, j.placarA, aV)}${lado(j.b, j.equipeB, j.placarB, !aV)}
+    <span class="placar-status">Fim</span>
+    <span class="placar-lados">${lado(j.a, j.equipeA, j.placarA, aV)}${lado(j.b, j.equipeB, j.placarB, !aV)}</span>
   </${fim}>`;
 }
 
@@ -521,8 +551,8 @@ function telaJogos() {
     topo +
     [...porDia]
       .map(
-        ([data, lista]) => `<section>
-      <div class="dia"><h3>${esc(nomeDia(data))}</h3><span>${plural(lista.length, 'jogo', 'jogos')}</span></div>
+        ([data, lista]) => `<section class="cartao">
+      <header class="cartao-cab dia"><h3>${esc(nomeDia(data))}</h3><span>${plural(lista.length, 'jogo', 'jogos')}</span></header>
       <div class="jogos-grade">${lista.map(cardJogo).join('')}</div></section>`,
       )
       .join('')
@@ -539,17 +569,21 @@ function telaEquipes() {
     return html + vazio(ic.pessoas, 'Nenhuma equipe cadastrada', estado.admin ? ' Toque em "Nova equipe" para montar a primeira.' : '');
   const tabela = new Map(classificacaoEquipes(d.jogos, d.equipes).map((l) => [l.id, l]));
   const ordem = [...d.equipes].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
-  html += `<ul class="lista">${ordem
+  html += `<div class="equipes-grade">${ordem
     .map((eq) => {
       const l = tabela.get(eq.id);
-      return `<li data-flip="e-${esc(eq.id)}"><button type="button" class="item" data-ver-equipe="${esc(eq.id)}">
-        ${seloEquipe(eq, 'eq-ic-g')}
-        <span class="item-princ"><strong>${esc(eq.nome)}</strong>
-          <small>${esc(dupla(eq.jogadores))}${l.j ? `, ${plural(l.j, 'jogo', 'jogos')}` : ', ainda não jogou'}</small></span>
-        ${l.j ? `<span class="item-num">${l.v}<small>V</small> ${l.d}<small>D</small></span>` : ''}
-      </button></li>`;
+      return `<button type="button" class="eq-card" data-ver-equipe="${esc(eq.id)}" data-flip="e-${esc(eq.id)}">
+        ${seloEquipe(eq, 'eq-ic-xg')}
+        <strong>${esc(eq.nome)}</strong>
+        <span class="eq-card-dupla">${esc(dupla(eq.jogadores))}</span>
+        <span class="eq-card-rodape">${
+          l.j
+            ? `<span class="eq-card-rec">${l.v}<small>V</small> ${l.d}<small>D</small></span>${forma(l.forma)}`
+            : '<span class="eq-card-sem">Ainda não jogou</span>'
+        }</span>
+      </button>`;
     })
-    .join('')}</ul>`;
+    .join('')}</div>`;
   return (
     html +
     `<p class="nota">${estado.admin ? 'Toque numa equipe para ver os jogos dela ou mudar nome, ícone e jogadores. ' : ''}Se alguém trocar de equipe, os jogos antigos continuam com a equipe em que foram jogados.</p>`
@@ -581,6 +615,25 @@ function abrirPerfilEquipe(id) {
       html += `<div class="destaque-seq ${seq.tipo === 'D' ? 'ruim' : ''}">${seq.tipo === 'V' ? ic.fogo : ''}<span>${
         seq.tipo === 'V' ? `Sequência de ${seq.n} vitórias seguidas` : `Vem de ${seq.n} derrotas seguidas`
       }</span></div>`;
+    const contra = new Map();
+    for (const h of hist) {
+      if (!h.adversaria || !equipePorId(h.adversaria)) continue;
+      const c = contra.get(h.adversaria) ?? { v: 0, d: 0, saldo: 0 };
+      h.venceu ? c.v++ : c.d++;
+      c.saldo += h.pro - h.contra;
+      contra.set(h.adversaria, c);
+    }
+    if (contra.size)
+      html += `<h3>Contra cada equipe</h3><div class="confrontos">${[...contra]
+        .sort((a, b) => b[1].v - a[1].v || b[1].saldo - a[1].saldo)
+        .map(([eid, c]) => {
+          const adv = equipePorId(eid);
+          const tot = c.v + c.d;
+          return `<div class="confronto-linha">${seloEquipe(adv)}<span class="confronto-nome">${esc(adv.nome)}</span>
+            <span class="confronto-barra" aria-hidden="true"><i style="width:${(c.v / tot) * 100}%"></i></span>
+            <span class="confronto-rec">${c.v}V ${c.d}D</span></div>`;
+        })
+        .join('')}</div>`;
     html += `<h3>Últimos jogos</h3>${hist
       .slice(0, 10)
       .map((h) => {
@@ -1264,6 +1317,8 @@ conteudo.addEventListener('change', (e) => {
   }
 });
 conteudo.addEventListener('click', (e) => {
+  const ir = e.target.closest('[data-ir]');
+  if (ir) return irPara(ir.dataset.ir);
   if (e.target.closest('[data-acao="nova-equipe"]')) return abrirEquipe(null);
   const verEq = e.target.closest('[data-ver-equipe]');
   if (verEq) return abrirPerfilEquipe(verEq.dataset.verEquipe);
