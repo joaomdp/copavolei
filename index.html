@@ -9,6 +9,15 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Copa Vôlei">
   <title>Copa Vôlei</title>
+  <script>
+    // Aplica o tema antes da página aparecer, para não piscar branco no modo escuro.
+    (function () {
+      var pref = null;
+      try { pref = localStorage.getItem('copavolei:tema'); } catch (e) {}
+      var escuro = pref ? pref === 'escuro' : matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.tema = escuro ? 'escuro' : 'claro';
+    })();
+  </script>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -24,7 +33,10 @@
         <h1 id="nome-grupo"><span class="esq esq-titulo"></span></h1>
         <p id="resumo" class="resumo"><span class="esq esq-linha"></span></p>
       </div>
-      <button id="btn-admin" class="btn-icone" type="button" aria-label="Modo de edição"></button>
+      <div class="topo-botoes">
+        <button id="btn-tema" class="btn-icone" type="button" aria-label="Mudar tema"></button>
+        <button id="btn-admin" class="btn-icone" type="button" aria-label="Modo de edição"></button>
+      </div>
     </div>
     <nav class="abas" aria-label="Seções">
       <span class="aba-indicador" aria-hidden="true"></span>

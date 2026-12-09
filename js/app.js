@@ -56,6 +56,8 @@ const ic = {
   giro: '<svg class="giro" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></svg>',
   bola: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3c-2.5 4.5-2.5 13.5 0 18M3.5 9.5c5 1.2 12 .8 17-3M4.5 16.5c4.5-3.5 11-5 15.5-2"/></svg>',
   pessoas: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.6"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6M14.5 14.3c.8-.3 1.6-.4 2.5-.4 2.7 0 4.5 2 4.5 5"/></svg>',
+  lua: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+  sol: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.5 12h-2M21.5 12h-2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>',
   fogo: '<svg viewBox="0 0 24 24"><path d="M12 21c-4 0-7-2.7-7-6.5 0-3.2 2.3-5 3.5-7.5.6 1.6 1.6 2.5 2.5 3 0-3 1.5-5.5 4-7 0 3 4 5.6 4 11 0 4-3 7-7 7z"/></svg>',
 };
 
@@ -113,7 +115,7 @@ function animarPosicoes(antes) {
       easing: 'cubic-bezier(.2,.9,.25,1.05)',
     });
     if (el.tagName === 'TR')
-      el.animate([{ backgroundColor: dy > 0 ? '#E3F3EA' : '#FBEDEC' }, { backgroundColor: 'transparent' }], {
+      el.animate([{ backgroundColor: corTema(dy > 0 ? '--sobe-flash' : '--desce-flash') }, { backgroundColor: 'transparent' }], {
         duration: 1400,
         easing: 'ease-out',
       });
@@ -138,6 +140,56 @@ function contarNumeros(raiz) {
     requestAnimationFrame(passo);
   });
 }
+
+// ---------- tema claro / escuro ----------
+const CHAVE_TEMA = 'copavolei:tema';
+const temaDoAparelho = matchMedia('(prefers-color-scheme: dark)');
+const corTema = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const temaAtual = () => document.documentElement.dataset.tema;
+
+function aplicarTema(tema) {
+  document.documentElement.dataset.tema = tema;
+  $('meta[name="theme-color"]').content = corTema('--marinho');
+  const b = $('#btn-tema');
+  const escuro = tema === 'escuro';
+  b.innerHTML = escuro ? ic.sol : ic.lua;
+  b.setAttribute('aria-label', escuro ? 'Usar tema claro' : 'Usar tema escuro');
+  b.title = b.getAttribute('aria-label');
+}
+
+function trocarTema(e) {
+  const novo = temaAtual() === 'escuro' ? 'claro' : 'escuro';
+  try {
+    localStorage.setItem(CHAVE_TEMA, novo);
+  } catch {}
+  if (!document.startViewTransition || semMovimento.matches) return aplicarTema(novo);
+  // o novo tema se espalha em círculo a partir do botão
+  const r = e.currentTarget.getBoundingClientRect();
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  const raio = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const raiz = document.documentElement;
+  raiz.classList.add('trocando-tema');
+  const t = document.startViewTransition(() => aplicarTema(novo));
+  t.ready.then(() =>
+    raiz.animate(
+      { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${raio}px at ${x}px ${y}px)`] },
+      { duration: 550, easing: 'cubic-bezier(.4,0,.2,1)', pseudoElement: '::view-transition-new(root)' },
+    ),
+  );
+  t.finished.finally(() => raiz.classList.remove('trocando-tema'));
+}
+
+aplicarTema(temaAtual());
+$('#btn-tema').addEventListener('click', trocarTema);
+// enquanto a pessoa não escolher um tema, acompanha o do aparelho
+temaDoAparelho.addEventListener('change', (e) => {
+  let pref = null;
+  try {
+    pref = localStorage.getItem(CHAVE_TEMA);
+  } catch {}
+  if (!pref) aplicarTema(e.matches ? 'escuro' : 'claro');
+});
 
 // ---------- gravação ----------
 /**
