@@ -589,7 +589,7 @@ function telaSorteio() {
   let html = `<div class="secao-topo"><h2>Sorteio</h2></div>
   <section class="palco">
     <div class="bola-sorteio" id="bola-sorteio" aria-hidden="true">
-      <span class="bola-pulo"><img src="icon.svg?v=3" alt="" width="140" height="140"></span>
+      <span class="bola-pulo">${bolaHD()}</span>
       <span class="sombra-bola"></span>
     </div>
     <p class="palco-txt" id="palco-txt" aria-live="polite">${esc(texto)}</p>
@@ -681,6 +681,48 @@ async function sortear() {
   bola.classList.remove('girando');
   st.animando = false;
   if (estado.aba === 'sorteio') render();
+}
+
+/** Bola do sorteio em vetor: 6 grupos de 3 gomos que giram, com luz e sombra paradas por cima. */
+function bolaHD() {
+  const R = 96, C = 100, rad = (g) => (g * Math.PI) / 180;
+  const pt = (ang, dist) => [C + dist * Math.cos(rad(ang)), C + dist * Math.sin(rad(ang))].map((n) => n.toFixed(2)).join(' ');
+  const borda = (a) => pt(a, R);
+  const ctrl = (a) => pt(a - 28, R * 0.5);
+  const gomo = (a, b) => `M${C} ${C}Q${ctrl(a)} ${borda(a)}A${R} ${R} 0 0 1 ${borda(b)}Q${ctrl(b)} ${C} ${C}Z`;
+  const costura = (a) => `M${C} ${C}Q${ctrl(a)} ${borda(a)}`;
+  const cores = [['#F8CF2A', '#FFDD4F', '#EDBE12'], ['#1F5FC4', '#2C70D8', '#1A53AE']];
+  let gomos = '', finas = '', grossas = '';
+  for (let g = 0; g < 6; g++) {
+    const a = 3 + g * 60;
+    for (let k = 0; k < 3; k++) gomos += `<path d="${gomo(a + k * 20, a + (k + 1) * 20)}" fill="${cores[g % 2][k]}"/>`;
+    grossas += costura(a);
+    finas += costura(a + 20) + costura(a + 40);
+  }
+  return `<svg class="bola-hd" viewBox="0 0 200 200" width="140" height="140" aria-hidden="true">
+    <defs>
+      <clipPath id="bhd-c"><circle cx="${C}" cy="${C}" r="${R}"/></clipPath>
+      <radialGradient id="bhd-luz" cx="34%" cy="28%" r="80%">
+        <stop offset="0" stop-color="#fff" stop-opacity=".42"/>
+        <stop offset=".35" stop-color="#fff" stop-opacity=".06"/>
+        <stop offset=".7" stop-color="#000" stop-opacity=".1"/>
+        <stop offset="1" stop-color="#000" stop-opacity=".42"/>
+      </radialGradient>
+      <radialGradient id="bhd-brilho" cx="50%" cy="50%" r="50%">
+        <stop offset="0" stop-color="#fff" stop-opacity=".85"/>
+        <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <g clip-path="url(#bhd-c)">
+      <g class="bola-gomos">${gomos}
+        <path d="${finas}" fill="none" stroke="#0E2A33" stroke-opacity=".28" stroke-width="1.2"/>
+        <path d="${grossas}" fill="none" stroke="#0E2A33" stroke-opacity=".6" stroke-width="2.2"/>
+      </g>
+      <circle cx="${C}" cy="${C}" r="${R}" fill="url(#bhd-luz)"/>
+      <ellipse cx="68" cy="56" rx="26" ry="17" transform="rotate(-32 68 56)" fill="url(#bhd-brilho)" opacity=".75"/>
+    </g>
+    <circle cx="${C}" cy="${C}" r="${R - 0.8}" fill="none" stroke="#0E2A33" stroke-width="2.4"/>
+  </svg>`;
 }
 
 async function salvarSorteio() {

@@ -941,7 +941,7 @@ select.inp:focus { border-color: var(--tinta); outline: none; box-shadow: 0 0 0 
   box-shadow: 0 -10px 40px rgba(0, 0, 0, .25);
   overscroll-behavior: contain;
 }
-.folha::backdrop { background: var(--backdrop); backdrop-filter: blur(2px); }
+.folha::backdrop { background: var(--backdrop); }
 .folha[open] { animation: folhaSobe .38s var(--mola); }
 .folha[open]::backdrop { animation: escurecer .3s ease-out; }
 .folha.fechando { animation: folhaDesce .22s ease-in forwards; }
@@ -1085,7 +1085,7 @@ input[type="text"], input[type="password"], input[type="date"], input[type="numb
   background: var(--azul);
   color: var(--sobre-azul);
   border-radius: var(--raio-g);
-  padding: 18px 16px 20px;
+  padding: 26px 16px 20px;
   text-align: center;
   overflow: hidden;
   box-shadow: 0 12px 28px rgba(27, 63, 204, .28);
@@ -1107,7 +1107,8 @@ input[type="text"], input[type="password"], input[type="date"], input[type="numb
 .palco > * { position: relative; }
 .bola-sorteio { width: 140px; height: 168px; margin: 0 auto; position: relative; }
 .bola-pulo { display: block; width: 140px; height: 140px; animation: flutuar 3.2s ease-in-out infinite; }
-.bola-pulo img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 10px 12px rgba(0, 0, 0, .28)); }
+.bola-hd { display: block; width: 100%; height: 100%; overflow: visible; stroke: none; }
+.bola-gomos { transform-box: view-box; transform-origin: 100px 100px; }
 .sombra-bola {
   position: absolute;
   left: 50%; bottom: 2px;
@@ -1122,9 +1123,9 @@ input[type="text"], input[type="password"], input[type="date"], input[type="numb
 @keyframes sombra { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.82); opacity: .7; } }
 /* sorteando: a bola quica e gira */
 .girando .bola-pulo { animation: quicar .38s cubic-bezier(.33, 0, .66, 1) infinite alternate; }
-.girando .bola-pulo img { animation: girarBola .45s linear infinite; }
+.girando .bola-gomos { animation: girarBola .45s linear infinite; }
 .girando .sombra-bola { animation: sombraQuica .38s cubic-bezier(.33, 0, .66, 1) infinite alternate; }
-@keyframes quicar { from { transform: translateY(0) scale(1.04, .96); } to { transform: translateY(-48px); } }
+@keyframes quicar { from { transform: translateY(0) scale(1.04, .96); } to { transform: translateY(-34px); } }
 @keyframes girarBola { to { transform: rotate(360deg); } }
 @keyframes sombraQuica { from { transform: scale(1); opacity: 1; } to { transform: scale(.55); opacity: .45; } }
 .palco-txt { margin: 8px 0 14px; color: var(--sobre-azul-2); font-weight: 500; }
