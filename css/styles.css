@@ -1195,3 +1195,15 @@ input[type="text"], input[type="password"], input[type="date"], input[type="numb
 .ciclo .item-princ small { display: block; line-height: 1.35; }
 .ciclo-n { font-family: var(--fonte-num); font-style: italic; font-weight: 800; font-size: 1.3rem; white-space: nowrap; }
 .ciclo-n small { font-size: 0.8rem; color: var(--tinta-3); }
+
+/* faixa lisa sob a barra de status do iPhone: o vidro do iOS embaça o que passa por baixo,
+   e sobre uma cor única o desfoque não aparece */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--azul);
+  z-index: 40;
+  pointer-events: none;
+}
