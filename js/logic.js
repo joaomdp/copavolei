@@ -23,6 +23,7 @@ export function normalizar(d) {
     jogadores: Array.isArray(d.jogadores) ? d.jogadores : [],
     equipes: Array.isArray(d.equipes) ? d.equipes : [],
     jogos: Array.isArray(d.jogos) ? d.jogos : [],
+    sorteios: Array.isArray(d.sorteios) ? d.sorteios : [],
   };
 }
 
@@ -94,8 +95,9 @@ function fechar(l) {
   return l;
 }
 
+/** Ordem da tabela: mais vitórias; no empate, menos derrotas. */
 function comparar(x, y) {
-  return y.v - x.v || y.aprov - x.aprov || y.saldo - x.saldo || y.pp - x.pp;
+  return y.v - x.v || x.d - y.d;
 }
 
 /** Classificação individual: cada jogador soma o resultado da dupla em que jogou. */
@@ -330,4 +332,145 @@ export function historicoEquipe(id, jogos) {
     lista.push({ jogo, pro, contra, venceu: pro > contra, adversaria: adv ?? null, adversarios: advIds });
   }
   return lista.reverse();
+}
+
+// ---------- sorteio de duplas ----------
+// Regra: as duplas são aleatórias, mas ninguém repete parceiro antes de ter jogado
+// uma rodada com cada um dos outros. Quando o número de presentes é ímpar, quem
+// "fica de fora" faz dupla com um jogador fictício (FOLGA); assim a mesma regra
+// faz cada um ficar de fora uma vez por ciclo.
+
+export const FOLGA = '__folga__';
+
+export function ordenarSorteios(sorteios) {
+  return [...sorteios].sort((x, y) => x.data.localeCompare(y.data) || (x.criadoEm ?? 0) - (y.criadoEm ?? 0));
+}
+
+const cicloCompleto = (usados, p, universo) => universo.every((o) => o === p || usados.has(o));
+
+function paresDoSorteio(s, comFolga) {
+  const pares = s.duplas.map(([a, b]) => [a, b]);
+  if (comFolga) for (const p of s.fora ?? []) pares.push([p, FOLGA]);
+  return pares;
+}
+
+function somarRodada(usados, pares, universo) {
+  for (const [a, b] of pares)
+    for (const [p, q] of [[a, b], [b, a]]) {
+      let u = usados.get(p) ?? new Set();
+      if (cicloCompleto(u, p, universo)) u = new Set();
+      u.add(q);
+      usados.set(p, u);
+    }
+  // quem já jogou com todos começa um ciclo novo
+  for (const p of universo) if (cicloCompleto(usados.get(p) ?? new Set(), p, universo)) usados.set(p, new Set());
+  return usados;
+}
+
+/**
+ * Parceiros que cada jogador já teve no ciclo atual. `universo` são os jogadores
+ * que contam para fechar o ciclo (os ativos; com FOLGA quando a rodada é ímpar).
+ */
+export function cicloDeParceiros(sorteios, universo) {
+  const comFolga = universo.includes(FOLGA);
+  const usados = new Map(universo.map((p) => [p, new Set()]));
+  for (const s of ordenarSorteios(sorteios)) somarRodada(usados, paresDoSorteio(s, comFolga), universo);
+  return usados;
+}
+
+function embaralhador(rng) {
+  return (lista) => {
+    const a = [...lista];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+}
+
+/**
+ * Sorteia as duplas da rodada.
+ * @param participantes ids de quem joga hoje
+ * @param sorteios rodadas já sorteadas
+ * @param ativos ids de todos os jogadores ativos (fecham o ciclo)
+ * @returns {{duplas: string[][], fora: string[], repetidas: number}}
+ */
+export function sortearDuplas(participantes, sorteios, ativos, rng = Math.random) {
+  const embaralhar = embaralhador(rng);
+  const presentes = [...new Set(participantes)];
+  const impar = presentes.length % 2 === 1;
+  const jogam = embaralhar(impar ? [...presentes, FOLGA] : presentes);
+  const universo = [...new Set([...ativos, ...presentes, ...(impar ? [FOLGA] : [])])];
+  const usados0 = cicloDeParceiros(sorteios, universo);
+  const livre = (u, a, b) => !u.get(a)?.has(b) && !u.get(b)?.has(a);
+  const clonar = (u) => new Map([...u].map(([k, v]) => [k, new Set(v)]));
+  let orcamento = 40000;
+
+  // tenta emparelhamentos aleatórios só com pares livres; `aceitar` decide se serve
+  function emparelhar(lista, u, aceitar) {
+    if (!lista.length) return aceitar([]);
+    if (--orcamento < 0) return null;
+    const [a, ...resto] = lista;
+    for (const b of embaralhar(resto)) {
+      if (!livre(u, a, b)) continue;
+      const r = emparelhar(
+        resto.filter((x) => x !== b),
+        u,
+        (m) => aceitar([[a, b], ...m]),
+      );
+      if (r) return r;
+    }
+    return null;
+  }
+  // depois desta rodada, ainda dá para fechar o ciclo sem repetir ninguém?
+  function fecha(u, rodadas) {
+    if (jogam.every((p) => (u.get(p)?.size ?? 0) === 0)) return true;
+    if (rodadas <= 0 || orcamento < 0) return true;
+    return !!emparelhar(jogam, u, (m) => (fecha(somarRodada(clonar(u), m, universo), rodadas - 1) ? m : null));
+  }
+
+  let primeiro = null;
+  let duplas =
+    jogam.length < 2
+      ? []
+      : emparelhar(jogam, usados0, (m) => {
+          primeiro ??= m;
+          return fecha(somarRodada(clonar(usados0), m, universo), universo.length) ? m : null;
+        }) ?? primeiro;
+
+  if (!duplas) {
+    // não há como evitar repetição (faltou gente): repete o mínimo possível
+    let melhor = null;
+    let custoMelhor = Infinity;
+    orcamento = 20000;
+    const custo = (a, b) => (livre(usados0, a, b) ? 0 : 1);
+    const buscar = (lista, acc, c) => {
+      if (c >= custoMelhor || --orcamento < 0) return;
+      if (!lista.length) {
+        melhor = acc;
+        custoMelhor = c;
+        return;
+      }
+      const [a, ...resto] = lista;
+      for (const b of embaralhar(resto).sort((x, y) => custo(a, x) - custo(a, y)))
+        buscar(resto.filter((x) => x !== b), [...acc, [a, b]], c + custo(a, b));
+    };
+    buscar(jogam, [], 0);
+    duplas = melhor ?? [];
+  }
+
+  const repetidas = duplas.filter(([a, b]) => !livre(usados0, a, b) && a !== FOLGA && b !== FOLGA).length;
+  const fora = duplas.filter((d) => d.includes(FOLGA)).map((d) => d.find((x) => x !== FOLGA));
+  return {
+    duplas: embaralhar(duplas.filter((d) => !d.includes(FOLGA)).map((d) => embaralhar(d))),
+    fora,
+    repetidas,
+  };
+}
+
+/** Para a tela: quem cada jogador ainda não teve como parceiro neste ciclo. */
+export function parceirosQueFaltam(sorteios, ativos) {
+  const usados = cicloDeParceiros(sorteios, ativos);
+  return new Map(ativos.map((p) => [p, ativos.filter((o) => o !== p && !usados.get(p)?.has(o))]));
 }

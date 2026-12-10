@@ -207,3 +207,81 @@ test('variação e histórico de equipes', async () => {
     ['j1', 12, 5, true, 'e2'],
   ]);
 });
+
+// ---------- sorteio ----------
+import { sortearDuplas, cicloDeParceiros, parceirosQueFaltam, chaveDupla as chave } from '../js/logic.js';
+
+function semente(s) {
+  return () => {
+    s |= 0;
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function rodar(ids, n, rng, presentes = ids) {
+  const sorteios = [];
+  for (let r = 0; r < n; r++) {
+    const res = sortearDuplas(presentes, sorteios, ids, rng);
+    sorteios.push({ id: 's' + r, data: `2026-01-${String(r + 1).padStart(2, '0')}`, duplas: res.duplas, fora: res.fora, repetidas: res.repetidas });
+  }
+  return sorteios;
+}
+
+test('8 jogadores: cada um joga com todos uma vez a cada 7 rodadas, sem travar', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  for (let s = 1; s <= 40; s++) {
+    const sorteios = rodar(ids, 14, semente(s));
+    for (const ciclo of [sorteios.slice(0, 7), sorteios.slice(7, 14)]) {
+      const pares = ciclo.flatMap((x) => x.duplas.map(([p, q]) => chave(p, q)));
+      assert.equal(pares.length, 28, `semente ${s}`);
+      assert.equal(new Set(pares).size, 28, `semente ${s}: repetiu parceiro dentro do ciclo`);
+      assert.ok(ciclo.every((x) => x.repetidas === 0 && x.duplas.length === 4 && !x.fora.length));
+    }
+  }
+});
+
+test('7 jogadores: um fica de fora por rodada, cada um uma vez por ciclo, sem repetir parceiro', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  for (let s = 1; s <= 30; s++) {
+    const sorteios = rodar(ids, 7, semente(s));
+    const fora = sorteios.flatMap((x) => x.fora);
+    assert.deepEqual([...fora].sort(), ids, `semente ${s}: folga desigual`);
+    const pares = sorteios.flatMap((x) => x.duplas.map(([p, q]) => chave(p, q)));
+    assert.equal(pares.length, 21);
+    assert.equal(new Set(pares).size, 21, `semente ${s}`);
+  }
+});
+
+test('o sorteio é aleatório: sementes diferentes dão primeiras rodadas diferentes', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const primeiras = new Set();
+  for (let s = 1; s <= 20; s++) {
+    const r = sortearDuplas(ids, [], ids, semente(s));
+    primeiras.add(r.duplas.map(([p, q]) => chave(p, q)).sort().join(','));
+  }
+  assert.ok(primeiras.size >= 10);
+});
+
+test('faltando gente, ainda sorteia e repete o mínimo', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const sorteios = rodar(ids, 3, semente(7));
+  const r = sortearDuplas(['a', 'b', 'c', 'd'], sorteios, ids, semente(9));
+  assert.equal(r.duplas.length, 2);
+  assert.deepEqual(r.duplas.flat().sort(), ['a', 'b', 'c', 'd']);
+  assert.ok(r.repetidas <= 2);
+});
+
+test('ciclo recomeça para quem já jogou com todos', () => {
+  const ids = ['a', 'b', 'c', 'd'];
+  const sorteios = [
+    { data: '2026-01-01', duplas: [['a', 'b'], ['c', 'd']] },
+    { data: '2026-01-02', duplas: [['a', 'c'], ['b', 'd']] },
+  ];
+  assert.deepEqual(parceirosQueFaltam(sorteios, ids).get('a'), ['d']);
+  sorteios.push({ data: '2026-01-03', duplas: [['a', 'd'], ['b', 'c']] });
+  assert.equal(cicloDeParceiros(sorteios, ids).get('a').size, 0);
+  assert.deepEqual(parceirosQueFaltam(sorteios, ids).get('a'), ['b', 'c', 'd']);
+});

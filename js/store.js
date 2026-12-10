@@ -4,7 +4,7 @@
 //   que fica salvo só no navegador dele.
 // - Modo local (?modo=local): tudo no localStorage, para testar sem GitHub.
 
-import { normalizar } from './logic.js?v=83a5ba5d';
+import { normalizar } from './logic.js?v=3c069f2f';
 
 const CFG_KEY = 'copavolei:github';
 const LOCAL_KEY = 'copavolei:dados-local';

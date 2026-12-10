@@ -1,5 +1,8 @@
 import {
   novoId,
+  sortearDuplas,
+  parceirosQueFaltam,
+  ordenarSorteios,
   validarJogo,
   classificacao,
   classificacaoDuplas,
@@ -8,19 +11,14 @@ import {
   periodosDisponiveis,
   ordenarJogos,
   sequenciaAtual,
-  variacaoEquipes,
-  historicoEquipe,
+  variacaoPosicoes,
   iniciais,
   codificarAcesso,
   decodificarAcesso,
-  classificacaoEquipes,
   equipeDoPar,
-  validarEquipe,
   chaveDupla,
-  ICONES_EQUIPE,
-  iconesAleatorios,
-} from './logic.js?v=83a5ba5d';
-import * as store from './store.js?v=9a5d301c';
+} from './logic.js?v=3c069f2f';
+import * as store from './store.js?v=5f66fb63';
 
 // ---------- estado ----------
 const estado = {
@@ -31,6 +29,7 @@ const estado = {
   salvando: false,
   podioAnimado: false,
   recem: null, // id do jogo recém-salvo, para destacar
+  sorteio: { presentes: null, pendente: null, animando: false },
 };
 
 const semMovimento = matchMedia('(prefers-reduced-motion: reduce)');
@@ -73,13 +72,15 @@ const ic = {
   calendario: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
   placar: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M12 5v14M7.5 10v4M15.5 10h2v2h-2v2h2"/></svg>',
   trofeu: '<svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7"/></svg>',
+  embaralhar: '<svg viewBox="0 0 24 24"><path d="M3 7h3c4 0 6 10 10 10h5M3 17h3c1.7 0 3-1.7 4.2-3.6M13.8 9.6C15 8 16.3 7 18 7h3"/><path d="M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>',
+  cadeira: '<svg viewBox="0 0 24 24"><path d="M7 3v9h10V3M5 12h14M7 12l-1 9M17 12l1 9M8 17h8"/></svg>',
   fogo: '<svg viewBox="0 0 24 24"><path d="M12 21c-4 0-7-2.7-7-6.5 0-3.2 2.3-5 3.5-7.5.6 1.6 1.6 2.5 2.5 3 0-3 1.5-5.5 4-7 0 3 4 5.6 4 11 0 4-3 7-7 7z"/></svg>',
 };
 
 function lerAbaDaUrl() {
   const a = location.hash.replace('#', '');
-  if (a === 'duplas') return 'equipes'; // endereço antigo
-  return ['tabela', 'jogos', 'equipes', 'jogadores'].includes(a) ? a : 'tabela';
+  if (a === 'duplas' || a === 'equipes') return 'sorteio'; // endereços antigos
+  return ['tabela', 'jogos', 'sorteio', 'jogadores'].includes(a) ? a : 'tabela';
 }
 
 function nomeDe(id) {
@@ -87,15 +88,6 @@ function nomeDe(id) {
 }
 function dupla(ids) {
   return ids.map(nomeDe).join(' e ');
-}
-function equipePorId(id) {
-  return id ? estado.dados.equipes.find((e) => e.id === id) ?? null : null;
-}
-function equipeDoJogador(pid) {
-  return estado.dados.equipes.find((e) => e.jogadores.includes(pid)) ?? null;
-}
-function seloEquipe(eq, cls = '') {
-  return `<span class="eq-ic ${cls}" aria-hidden="true">${esc(eq.icone)}</span>`;
 }
 function avatar(nome, cls = '') {
   return `<span class="av ${cls}" aria-hidden="true">${esc(iniciais(nome))}</span>`;
@@ -328,7 +320,6 @@ function renderTopo() {
   const datas = [...new Set(d.jogos.map((j) => j.data))].sort();
   const ativos = d.jogadores.filter((p) => p.ativo !== false).length;
   $('#resumo').textContent = [
-    d.equipes.length ? plural(d.equipes.length, 'equipe', 'equipes') : null,
     ativos ? plural(ativos, 'jogador', 'jogadores') : null,
     d.jogos.length ? `última rodada em ${diaMes(datas.at(-1))}` : 'nenhum jogo ainda',
   ]
@@ -399,138 +390,115 @@ function marcaVariacao(v) {
 function cartaoLider(l, sufixo) {
   const animar = !estado.podioAnimado && !semMovimento.matches;
   estado.podioAnimado = true;
-  return `<button type="button" class="lider ${animar ? 'animar' : ''}" data-ver-equipe="${esc(l.id)}">
+  return `<button type="button" class="lider ${animar ? 'animar' : ''}" data-jogador="${esc(l.id)}">
     <span class="lider-topo"><span class="tag">${ic.trofeu}1º lugar${esc(sufixo)}</span>${forma(l.forma)}</span>
     <span class="lider-corpo">
-      ${seloEquipe(l.equipe, 'eq-lider')}
-      <span class="lider-txt"><strong>${esc(l.equipe.nome)}</strong><span>${esc(dupla(l.equipe.jogadores))}</span></span>
+      ${avatar(l.nome, 'av-lider')}
+      <span class="lider-txt"><strong>${esc(l.nome)}</strong><span>${plural(l.j, 'jogo', 'jogos')}</span></span>
     </span>
     <span class="lider-nums">
       <span><b data-conta="${l.v}">${l.v}</b><small>vitórias</small></span>
-      <span><b data-conta="${Math.round(l.aprov * 100)}" data-sufixo="%">${pct(l.aprov)}</b><small>aproveit.</small></span>
-      <span><b data-conta="${l.saldo}" data-sinal="1">${sinal(l.saldo)}</b><small>saldo</small></span>
+      <span><b data-conta="${l.d}">${l.d}</b><small>derrotas</small></span>
+      <span><b data-conta="${l.j}">${l.j}</b><small>jogos</small></span>
     </span>
   </button>`;
 }
 
-function numerosTemporada(jogos) {
+function numerosTemporada(jogos, linhas) {
   if (!jogos.length) return '';
   const rodadas = new Set(jogos.map((j) => j.data)).size;
-  const pontos = jogos.reduce((s, j) => s + j.placarA + j.placarB, 0);
-  const maior = [...jogos].sort((a, b) => Math.abs(b.placarA - b.placarB) - Math.abs(a.placarA - a.placarB))[0];
-  const venc = maior.placarA > maior.placarB ? [maior.a, maior.equipeA] : [maior.b, maior.equipeB];
-  const nomeVenc = equipePorId(venc[1])?.nome ?? dupla(venc[0]);
-  const placarMaior = `${Math.max(maior.placarA, maior.placarB)} x ${Math.min(maior.placarA, maior.placarB)}`;
+  const duplas = new Set(jogos.flatMap((j) => [chaveDupla(...j.a), chaveDupla(...j.b)])).size;
   const bloco = (icone, valor, rotulo, extra = '') =>
     `<div class="num">${icone}<b>${valor}</b><span>${rotulo}</span>${extra ? `<small>${esc(extra)}</small>` : ''}</div>`;
   return `<h3 class="subtitulo">Temporada</h3>
   <div class="numeros">
-    ${bloco(ic.bola, jogos.length, 'jogos')}
+    ${bloco(ic.bola, jogos.length, jogos.length === 1 ? 'jogo' : 'jogos')}
     ${bloco(ic.calendario, rodadas, rodadas === 1 ? 'rodada' : 'rodadas')}
-    ${bloco(ic.placar, (pontos / jogos.length).toFixed(1).replace('.', ','), 'pontos por jogo')}
-    ${bloco(ic.trofeu, placarMaior, 'maior vitória', nomeVenc)}
+    ${bloco(ic.pessoas, duplas, 'duplas diferentes')}
+    ${bloco(ic.trofeu, linhas[0].v, 'mais vitórias', linhas[0].nome)}
   </div>`;
 }
 
 function telaTabela() {
   const d = estado.dados;
   const jogos = filtrarPeriodo(d.jogos, estado.periodo);
+  const linhas = classificacao(jogos, d.jogadores);
+  const varia = variacaoPosicoes(jogos, d.jogadores);
   const topo = `<div class="secao-topo"><h2>Classificação</h2>${seletorPeriodo()}</div>`;
-  if (!d.equipes.length)
+  if (!linhas.length)
     return (
       topo +
       vazio(
         ic.bola,
-        'A tabela aparece quando as equipes forem montadas',
-        estado.admin ? ' Monte as equipes na aba Equipes.' : ' Ainda não há equipes cadastradas.',
+        'A tabela aparece depois do primeiro jogo',
+        estado.admin
+          ? d.jogadores.filter((p) => p.ativo !== false).length < 4
+            ? ' Cadastre pelo menos 4 jogadores na aba Jogadores.'
+            : ' Sorteie as duplas na aba Sorteio e registre o primeiro placar.'
+          : ' Ainda não há placares registrados.',
       )
     );
-  const linhas = classificacaoEquipes(jogos, d.equipes);
-  const varia = variacaoEquipes(jogos, d.equipes);
-  const jogaram = linhas.filter((l) => l.j > 0);
   const sufixo = estado.periodo === 'tudo' ? '' : ` em ${nomeMes(estado.periodo).toLowerCase()}`;
-  const lider = jogaram.length ? cartaoLider(jogaram[0], sufixo) : '';
 
   const datas = [...new Set(jogos.map((j) => j.data))].sort();
   const ultima = datas.at(-1);
-  const daRodada = ultima ? ordenarJogos(jogos.filter((j) => j.data === ultima)) : [];
-  const rodada = daRodada.length
-    ? `<section class="dia-bloco">
+  const daRodada = ordenarJogos(jogos.filter((j) => j.data === ultima));
+  const rodada = `<section class="dia-bloco">
       <header class="dia"><h3>Última rodada</h3><button type="button" class="link-mais" data-ir="jogos">Ver todos os jogos</button></header>
       <p class="dia-data">${esc(nomeDia(ultima))}</p>
       <div class="jogos-grade">${daRodada.map(cardJogo).join('')}</div>
-    </section>`
-    : '';
+    </section>`;
 
   return `${topo}
-  ${lider}
+  ${cartaoLider(linhas[0], sufixo)}
   <section class="cartao cartao-tabela">
   <div class="tabela-wrap"><table>
     <thead><tr>
       <th class="c-pos" scope="col"><span aria-label="Posição">#</span></th>
-      <th class="c-nome" scope="col">Equipe</th>
+      <th class="c-nome" scope="col">Jogador</th>
       <th scope="col"><abbr title="Jogos">J</abbr></th>
       <th scope="col"><abbr title="Vitórias">V</abbr></th>
       <th scope="col"><abbr title="Derrotas">D</abbr></th>
-      <th class="so-largo" scope="col"><abbr title="Pontos feitos">PF</abbr></th>
-      <th class="so-largo" scope="col"><abbr title="Pontos sofridos">PS</abbr></th>
-      <th scope="col"><abbr title="Saldo de pontos">SP</abbr></th>
-      <th class="so-medio" scope="col"><abbr title="Aproveitamento">%</abbr></th>
-      <th class="so-largo c-ult" scope="col">Últimos</th>
+      <th class="so-medio c-ult" scope="col">Últimos</th>
     </tr></thead>
     <tbody>
     ${linhas
       .map(
-        (l, i) => `<tr data-ver-equipe="${esc(l.id)}" data-flip="${esc(l.id)}" class="${i === 0 && l.j ? 'lider-linha' : ''}" tabindex="0">
-        <td class="c-pos"><span class="pos-n">${l.j ? i + 1 : '–'}</span>${marcaVariacao(varia.get(l.id))}</td>
-        <td class="c-nome"><span class="linha-nome">${seloEquipe(l.equipe)}<span class="eq-nome">${esc(l.equipe.nome)}<small>${esc(
-          dupla(l.equipe.jogadores),
-        )}</small></span></span></td>
+        (l, i) => `<tr data-jogador="${esc(l.id)}" data-flip="${esc(l.id)}" class="${i === 0 ? 'lider-linha' : ''}" tabindex="0">
+        <td class="c-pos"><span class="pos-n">${i + 1}</span>${marcaVariacao(varia.get(l.id))}</td>
+        <td class="c-nome"><span class="linha-nome">${avatar(l.nome, 'av-p')}<span class="jog-nome">${esc(l.nome)}</span></span></td>
         <td>${l.j}</td>
         <td class="c-v">${l.v}</td>
-        <td>${l.d}</td>
-        <td class="so-largo">${l.pp}</td>
-        <td class="so-largo">${l.pc}</td>
-        <td class="${l.saldo > 0 ? 'saldo-pos' : l.saldo < 0 ? 'saldo-neg' : ''}">${sinal(l.saldo)}</td>
-        <td class="so-medio">${l.j ? pct(l.aprov) : '–'}</td>
-        <td class="so-largo c-ult">${forma(l.forma)}</td>
+        <td class="c-d">${l.d}</td>
+        <td class="so-medio c-ult">${forma(l.forma)}</td>
       </tr>`,
       )
       .join('')}
     </tbody>
   </table></div>
   </section>
-  <p class="nota">${
-    jogaram.length
-      ? 'Desempate: vitórias, aproveitamento, saldo, pontos feitos. Setas: mudança desde a rodada anterior.'
-      : estado.admin
-        ? 'Nenhum jogo ainda. Toque em "Registrar jogo" e escolha as duas equipes.'
-        : 'Nenhum jogo registrado ainda.'
-  }</p>
+  <p class="nota">Ordem: mais vitórias; no empate, menos derrotas. As setas mostram quanto cada um subiu ou caiu na última rodada.</p>
   ${rodada}
-  ${numerosTemporada(jogos)}`;
+  ${numerosTemporada(jogos, linhas)}`;
 }
 
 function cardJogo(j, i) {
   const aV = j.placarA > j.placarB;
-  const lado = (ids, eqId, venceu, qual) => {
-    const eq = equipePorId(eqId);
-    const visual = eq ? seloEquipe(eq, 'eq-placar') : parAvatares(ids, '');
-    const nome = eq ? `<strong>${esc(eq.nome)}</strong><small>${esc(dupla(ids))}</small>` : `<strong>${esc(dupla(ids))}</strong>`;
-    return `<span class="lado lado-${qual} ${venceu ? 'venceu' : ''}">${visual}<span class="nomes">${nome}</span></span>`;
-  };
-  const rot = (ids, eqId) => (equipePorId(eqId) ? `${equipePorId(eqId).nome} (${dupla(ids)})` : dupla(ids));
+  const lado = (ids, venceu, qual) =>
+    `<span class="lado lado-${qual} ${venceu ? 'venceu' : ''}">${parAvatares(ids, '')}<span class="nomes">${ids
+      .map((id) => `<strong>${esc(nomeDe(id))}</strong>`)
+      .join('')}</span></span>`;
   const tag = estado.admin ? 'button type="button"' : 'div';
   const fim = estado.admin ? 'button' : 'div';
   const recem = estado.recem === j.id ? 'recem' : '';
   return `<${tag} class="placar ${estado.admin ? 'editavel' : ''} ${recem}" data-jogo="${esc(j.id)}" data-flip="j-${esc(j.id)}"
-      aria-label="${esc(rot(j.a, j.equipeA))} ${j.placarA} a ${j.placarB} ${esc(rot(j.b, j.equipeB))}${estado.admin ? '. Editar' : ''}">
-    ${lado(j.a, j.equipeA, aV, 'a')}
+      aria-label="${esc(dupla(j.a))} ${j.placarA} a ${j.placarB} ${esc(dupla(j.b))}${estado.admin ? '. Editar' : ''}">
+    ${lado(j.a, aV, 'a')}
     <span class="placar-centro" aria-hidden="true">
       <small>Jogo ${i + 1}</small>
       <span class="pts-linha"><b class="${aV ? 'ganhou' : ''}">${j.placarA}</b><i>:</i><b class="${aV ? '' : 'ganhou'}">${j.placarB}</b></span>
     </span>
-    ${lado(j.b, j.equipeB, !aV, 'b')}
+    ${lado(j.b, !aV, 'b')}
   </${fim}>`;
 }
 
@@ -543,7 +511,7 @@ function telaJogos() {
       vazio(
         ic.bola,
         'Nenhum jogo registrado',
-        estado.admin ? ' Toque em "Registrar jogo" para lançar o primeiro placar.' : ' Os placares aparecem aqui.',
+        estado.admin ? ' Sorteie as duplas e toque em "Registrar jogo" para lançar o primeiro placar.' : ' Os placares aparecem aqui.',
       )
     );
   const porDia = new Map();
@@ -563,177 +531,187 @@ function telaJogos() {
   );
 }
 
-function telaEquipes() {
-  const d = estado.dados;
-  const nova = estado.admin
-    ? `<div class="acoes acoes-topo"><button type="button" class="btn btn-sec" data-acao="nova-equipe">${ic.mais}<span>Criar equipe</span></button></div>`
-    : '';
-  let html = `<div class="secao-topo"><h2>Equipes</h2></div>${nova}`;
-  if (!d.equipes.length)
-    return html + vazio(ic.pessoas, 'Nenhuma equipe cadastrada', estado.admin ? ' Toque em "Criar equipe" para montar a primeira.' : '');
-  const tabela = new Map(classificacaoEquipes(d.jogos, d.equipes).map((l) => [l.id, l]));
-  const ordem = [...d.equipes].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
-  html += `<div class="equipes-grade">${ordem
-    .map((eq) => {
-      const l = tabela.get(eq.id);
-      return `<button type="button" class="eq-card" data-ver-equipe="${esc(eq.id)}" data-flip="e-${esc(eq.id)}">
-        ${seloEquipe(eq, 'eq-ic-xg')}
-        <strong>${esc(eq.nome)}</strong>
-        <span class="eq-card-dupla">${esc(dupla(eq.jogadores))}</span>
-        <span class="eq-card-rodape">${
-          l.j
-            ? `<span class="eq-card-rec">${l.v}<small>V</small> ${l.d}<small>D</small></span>${forma(l.forma)}`
-            : '<span class="eq-card-sem">Ainda não jogou</span>'
-        }</span>
-      </button>`;
-    })
-    .join('')}</div>`;
-  return (
-    html +
-    `<p class="nota">${estado.admin ? 'Toque numa equipe para ver os jogos dela ou mudar nome, ícone e jogadores. ' : ''}Se alguém trocar de equipe, os jogos antigos continuam com a equipe em que foram jogados.</p>`
-  );
+// ---------- sorteio das duplas ----------
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+const idsAtivos = () => estado.dados.jogadores.filter((p) => p.ativo !== false).map((p) => p.id);
+function ultimoSorteio() {
+  return ordenarSorteios(estado.dados.sorteios).at(-1) ?? null;
 }
 
-function abrirPerfilEquipe(id) {
-  const d = estado.dados;
-  const eq = equipePorId(id);
-  if (!eq) return;
-  const tabela = classificacaoEquipes(d.jogos, d.equipes);
-  const posicao = tabela.findIndex((x) => x.id === id);
-  const l = tabela[posicao];
-  const hist = historicoEquipe(id, d.jogos);
-  const seq = sequenciaAtual(l.forma);
-  let html = `<div class="perfil-cab">${seloEquipe(eq, 'eq-ic-xg')}<p>${
-    l.j ? `<strong>${posicao + 1}º</strong> na classificação` : 'Ainda sem jogos registrados'
-  }<br>${esc(dupla(eq.jogadores))}</p></div>`;
-  if (l.j) {
-    html += `<div class="stats">
-      <div class="stat"><b data-conta="${l.j}">${l.j}</b><span>jogos</span></div>
-      <div class="stat"><b data-conta="${l.v}">${l.v}</b><span>vitórias</span></div>
-      <div class="stat"><b data-conta="${Math.round(l.aprov * 100)}" data-sufixo="%">${pct(l.aprov)}</b><span>aproveit.</span></div>
-      <div class="stat"><b class="${l.saldo > 0 ? 'saldo-pos' : l.saldo < 0 ? 'saldo-neg' : ''}" data-conta="${l.saldo}" data-sinal="1">${sinal(
-        l.saldo,
-      )}</b><span>saldo</span></div>
-    </div>`;
-    if (seq && seq.n >= 2)
-      html += `<div class="destaque-seq ${seq.tipo === 'D' ? 'ruim' : ''}">${seq.tipo === 'V' ? ic.fogo : ''}<span>${
-        seq.tipo === 'V' ? `Sequência de ${seq.n} vitórias seguidas` : `Vem de ${seq.n} derrotas seguidas`
-      }</span></div>`;
-    const contra = new Map();
-    for (const h of hist) {
-      if (!h.adversaria || !equipePorId(h.adversaria)) continue;
-      const c = contra.get(h.adversaria) ?? { v: 0, d: 0, saldo: 0 };
-      h.venceu ? c.v++ : c.d++;
-      c.saldo += h.pro - h.contra;
-      contra.set(h.adversaria, c);
-    }
-    if (contra.size)
-      html += `<h3>Contra cada equipe</h3><div class="confrontos">${[...contra]
-        .sort((a, b) => b[1].v - a[1].v || b[1].saldo - a[1].saldo)
-        .map(([eid, c]) => {
-          const adv = equipePorId(eid);
-          const tot = c.v + c.d;
-          return `<div class="confronto-linha">${seloEquipe(adv)}<span class="confronto-nome">${esc(adv.nome)}</span>
-            <span class="confronto-barra" aria-hidden="true"><i style="width:${(c.v / tot) * 100}%"></i></span>
-            <span class="confronto-rec">${c.v}V ${c.d}D</span></div>`;
-        })
-        .join('')}</div>`;
-    html += `<h3>Últimos jogos</h3>${hist
-      .slice(0, 10)
-      .map((h) => {
-        const adv = equipePorId(h.adversaria);
-        return `<div class="mini-jogo"><span>contra ${adv ? `${esc(adv.icone)} ${esc(adv.nome)}` : esc(dupla(h.adversarios))}
-          <small>${dataCurta(h.jogo.data)}</small></span>
-          <b class="${h.venceu ? 'v' : 'd'}">${h.pro} x ${h.contra}</b></div>`;
-      })
-      .join('')}`;
-  }
-  if (estado.admin)
-    html += `<div class="acoes"><button type="button" class="btn btn-sec" data-editar-equipe>${ic.lapis}<span>Editar equipe</span></button></div>`;
-  abrirFolha(eq.nome, html, (el) => {
-    el.querySelector('[data-editar-equipe]')?.addEventListener('click', () => abrirEquipe(id));
-  });
+function cartaoDupla(par, i, oculto = false) {
+  const av = (id) => `<span class="av" aria-hidden="true">${oculto ? '?' : esc(iniciais(nomeDe(id)))}</span>`;
+  const nome = (id) => `<strong>${oculto ? '?' : esc(nomeDe(id))}</strong>`;
+  return `<li class="dupla-card ${oculto ? 'oculta' : ''}" data-flip="s-${esc(par.join('-'))}">
+    <span class="dupla-n" aria-hidden="true">${i + 1}</span>
+    <span class="av-par">${av(par[0])}${av(par[1])}</span>
+    <span class="dupla-nomes">${nome(par[0])}<i>e</i>${nome(par[1])}</span>
+  </li>`;
 }
 
-// ---------- folhas: equipe (admin) ----------
-function abrirEquipe(id) {
-  const d = estado.dados;
-  const existente = id ? d.equipes.find((e) => e.id === id) : null;
-  const eq = existente || {
-    nome: `Equipe ${d.equipes.length + 1}`,
-    icone: iconesAleatorios(1, d.equipes.map((e) => e.icone))[0],
-    jogadores: ['', ''],
-  };
-  const temJogos = existente && d.jogos.some((j) => j.equipeA === id || j.equipeB === id);
-  const opcoes = [...d.jogadores]
-    .filter((p) => p.ativo !== false || eq.jogadores.includes(p.id))
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  const sel = (n) => `<select class="inp" name="j${n}" aria-label="Jogador ${n}">
-      <option value="">Escolha…</option>
-      ${opcoes
-        .map((p) => {
-          const outra = equipeDoJogador(p.id);
-          const extra = outra && outra.id !== id ? ` (${outra.nome})` : '';
-          return `<option value="${esc(p.id)}" ${eq.jogadores[n - 1] === p.id ? 'selected' : ''}>${esc(p.nome + extra)}</option>`;
-        })
-        .join('')}
-    </select>`;
-  const html = `<form id="form-equipe" novalidate>
-    <label class="campo"><span>Nome</span>
-      <input type="text" name="nome" value="${esc(eq.nome)}" maxlength="30" required autocomplete="off"></label>
-    <fieldset class="campo icones-campo"><legend>Ícone</legend>
-      <div class="icones">${ICONES_EQUIPE.map(
-        (i) => `<label class="icone-op"><input type="radio" name="icone" value="${esc(i)}" ${i === eq.icone ? 'checked' : ''}><span>${esc(i)}</span></label>`,
-      ).join('')}</div>
-    </fieldset>
-    <div class="campo"><span>Jogadores</span><div class="dois">${sel(1)}${sel(2)}</div></div>
-    <div class="erros" id="erros-equipe" hidden></div>
-    <div class="acoes"><button class="btn" type="submit">${existente ? 'Salvar equipe' : 'Criar equipe'}</button></div>
+function listaDuplas(s, pendente) {
+  return `<h3 class="subtitulo">${pendente ? 'Duplas sorteadas' : `Duplas de ${esc(diaMes(s.data))}`}</h3>
+    <ol class="duplas-grade">${s.duplas.map((par, i) => cartaoDupla(par, i)).join('')}</ol>
+    ${s.fora?.length ? `<p class="fora">${ic.cadeira}<span>Fica de fora nesta rodada: <strong>${esc(s.fora.map(nomeDe).join(', '))}</strong></span></p>` : ''}
     ${
-      !existente
-        ? ''
-        : temJogos
-          ? '<p class="nota">Esta equipe já tem jogos, então não pode ser excluída. Você pode trocar os jogadores à vontade.</p>'
-          : '<div class="acoes"><button type="button" class="btn btn-perigo" data-acao="excluir">Excluir equipe</button></div>'
+      pendente && s.repetidas
+        ? `<p class="nota">Faltou gente para cumprir a regra sem repetir: ${plural(s.repetidas, 'dupla repete', 'duplas repetem')} parceiro deste ciclo.</p>`
+        : ''
     }
-  </form>`;
-  abrirFolha(existente ? 'Editar equipe' : 'Nova equipe', html, (el) => {
-    const f = el.querySelector('form');
-    const errosEl = el.querySelector('#erros-equipe');
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const nova = {
-        id: existente ? existente.id : novoId('e'),
-        nome: f.nome.value.trim(),
-        icone: f.icone.value || eq.icone,
-        jogadores: [f.j1.value, f.j2.value],
-      };
-      const erros = validarEquipe(nova, d.equipes, nomeDe);
-      errosEl.hidden = !erros.length;
-      errosEl.innerHTML = erros.map((x) => `<p>${esc(x)}</p>`).join('');
-      if (erros.length) return;
-      const ok = await aplicar(
-        (dd) => {
-          if (existente) Object.assign(dd.equipes.find((x) => x.id === existente.id), nova);
-          else dd.equipes.push(nova);
-        },
-        `Equipe: ${nova.icone} ${nova.nome} (${dupla(nova.jogadores)})`,
-        existente ? 'Equipe salva.' : 'Equipe criada.',
-      );
-      if (ok) fecharFolha();
+    ${
+      pendente
+        ? `<div class="acoes"><button type="button" class="btn" data-acao="salvar-sorteio">${ic.ok}<span>Salvar duplas</span></button>
+           <button type="button" class="btn btn-sec" data-acao="descartar-sorteio">Descartar</button></div>`
+        : estado.admin
+          ? `<div class="acoes"><button type="button" class="btn btn-perigo" data-acao="apagar-sorteio">Apagar este sorteio</button></div>`
+          : ''
+    }`;
+}
+
+function telaSorteio() {
+  const d = estado.dados;
+  const st = estado.sorteio;
+  const ativos = d.jogadores.filter((p) => p.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const ids = ativos.map((p) => p.id);
+  if (!st.presentes) st.presentes = new Set(ids);
+  for (const id of [...st.presentes]) if (!ids.includes(id)) st.presentes.delete(id);
+  const nPresentes = st.presentes.size;
+  const salvo = ultimoSorteio();
+  const mostrado = st.pendente ?? salvo;
+
+  const texto = st.pendente
+    ? 'Duplas sorteadas. Salve para valer na rodada.'
+    : salvo
+      ? `Último sorteio: ${nomeDia(salvo.data)}`
+      : estado.admin
+        ? 'Marque quem joga hoje e sorteie as duplas.'
+        : 'As duplas da rodada aparecem aqui depois do sorteio.';
+
+  let html = `<div class="secao-topo"><h2>Sorteio</h2></div>
+  <section class="palco">
+    <div class="bola-sorteio" id="bola-sorteio" aria-hidden="true">
+      <span class="bola-pulo"><img src="icon.svg?v=3" alt="" width="140" height="140"></span>
+      <span class="sombra-bola"></span>
+    </div>
+    <p class="palco-txt" id="palco-txt" aria-live="polite">${esc(texto)}</p>
+    ${
+      estado.admin
+        ? `<button type="button" class="btn btn-sortear" data-acao="sortear" ${nPresentes < 2 ? 'disabled' : ''}>${ic.embaralhar}<span>${
+            st.pendente ? 'Sortear de novo' : 'Sortear duplas'
+          }</span></button>`
+        : ''
+    }
+  </section>`;
+
+  if (estado.admin)
+    html += `<h3 class="subtitulo">Quem joga hoje</h3>
+    <div class="chips" id="presenca">${ativos
+      .map((p) => {
+        const sim = st.presentes.has(p.id);
+        return `<button type="button" class="chip ${sim ? 'marcado' : 'desmarcado'}" data-presenca="${esc(p.id)}" aria-pressed="${sim}">${avatar(
+          p.nome,
+        )}<span>${esc(p.nome)}</span></button>`;
+      })
+      .join('')}</div>
+    <p class="nota">${plural(nPresentes, 'presente', 'presentes')}${nPresentes % 2 ? ', então uma pessoa fica de fora' : ''}. Toque num nome para tirar ou pôr.</p>`;
+
+  html += `<div id="resultado">${mostrado ? listaDuplas(mostrado, !!st.pendente) : ''}</div>`;
+
+  if (d.sorteios.length && ids.length > 2) {
+    const faltam = parceirosQueFaltam(d.sorteios, ids);
+    const total = ids.length - 1;
+    html += `<h3 class="subtitulo">Ciclo de parceiros</h3>
+    <ul class="lista ciclo">${ativos
+      .map((p) => {
+        const f = faltam.get(p.id) ?? [];
+        const feitos = total - f.length;
+        return `<li><div class="item">${avatar(p.nome)}<span class="item-princ"><strong>${esc(p.nome)}</strong>
+          <small>${f.length === total ? 'Ciclo novo: pode cair com qualquer um' : `Falta jogar com ${esc(f.map(nomeDe).join(', '))}`}</small></span>
+          <span class="ciclo-n" aria-label="${feitos} de ${total} parceiros">${feitos}<small>/${total}</small></span></div></li>`;
+      })
+      .join('')}</ul>
+    <p class="nota">Ninguém repete parceiro antes de jogar uma rodada com cada um dos outros. Quando completa, o ciclo recomeça.</p>`;
+  }
+  return html;
+}
+
+async function sortear() {
+  const st = estado.sorteio;
+  if (st.animando) return;
+  const d = estado.dados;
+  const presentes = [...st.presentes];
+  if (presentes.length < 2) return avisar('Marque pelo menos 2 jogadores.', true);
+  // um sorteio já salvo para hoje não entra no histórico: o novo vai substituí-lo
+  const historico = d.sorteios.filter((s) => s.data !== hoje());
+  const r = sortearDuplas(presentes, historico, idsAtivos());
+  st.pendente = { data: hoje(), ...r };
+  if (semMovimento.matches) return render();
+
+  st.animando = true;
+  const bola = $('#bola-sorteio');
+  const res = $('#resultado');
+  const btn = $('[data-acao="sortear"]');
+  if (btn) btn.disabled = true;
+  bola.classList.add('girando');
+  $('#palco-txt').textContent = 'Sorteando…';
+  res.innerHTML = `<h3 class="subtitulo">Duplas sorteadas</h3><ol class="duplas-grade">${r.duplas
+    .map((par, i) => cartaoDupla(par, i, true))
+    .join('')}</ol>`;
+  await esperar(1200);
+  const nomes = presentes.map(nomeDe);
+  const sorteado = () => nomes[Math.floor(Math.random() * nomes.length)];
+  const cartoes = [...res.querySelectorAll('.dupla-card')];
+  for (const [i, li] of cartoes.entries()) {
+    if (!li.isConnected) break;
+    li.classList.remove('oculta');
+    li.classList.add('rolando');
+    const fortes = li.querySelectorAll('strong');
+    const avs = li.querySelectorAll('.av');
+    for (let k = 0; k < 9; k++) {
+      fortes.forEach((s) => (s.textContent = sorteado()));
+      await esperar(55 + k * 6);
+    }
+    r.duplas[i].forEach((id, n) => {
+      fortes[n].textContent = nomeDe(id);
+      avs[n].textContent = iniciais(nomeDe(id));
     });
-    el.querySelector('[data-acao="excluir"]')?.addEventListener('click', async () => {
-      if (!confirm(`Excluir a ${existente.nome}?`)) return;
-      const ok = await aplicar(
-        (dd) => {
-          dd.equipes = dd.equipes.filter((x) => x.id !== existente.id);
-        },
-        `Remove equipe: ${existente.nome}`,
-        'Equipe excluída.',
-      );
-      if (ok) fecharFolha();
-    });
-  });
+    li.classList.remove('rolando');
+    li.classList.add('revelada');
+    await esperar(260);
+  }
+  bola.classList.remove('girando');
+  st.animando = false;
+  if (estado.aba === 'sorteio') render();
+}
+
+async function salvarSorteio() {
+  const p = estado.sorteio.pendente;
+  if (!p) return;
+  const doDia = estado.dados.sorteios.find((s) => s.data === p.data);
+  if (doDia && !confirm('Já existe um sorteio de hoje. Trocar pelas duplas novas?')) return;
+  const ok = await aplicar(
+    (dd) => {
+      dd.sorteios = dd.sorteios.filter((s) => s.data !== p.data);
+      dd.sorteios.push({ id: novoId('s'), data: p.data, duplas: p.duplas, fora: p.fora, criadoEm: Date.now() });
+    },
+    `Sorteio ${p.data}: ${p.duplas.map(dupla).join(' / ')}`,
+    'Duplas salvas.',
+  );
+  if (ok) {
+    estado.sorteio.pendente = null;
+    render();
+  }
+}
+
+async function apagarSorteio() {
+  const s = ultimoSorteio();
+  if (!s || !confirm(`Apagar o sorteio de ${diaMes(s.data)}? O ciclo de parceiros volta para antes dele.`)) return;
+  await aplicar(
+    (dd) => {
+      dd.sorteios = dd.sorteios.filter((x) => x.id !== s.id);
+    },
+    `Remove sorteio ${s.data}`,
+    'Sorteio apagado.',
+  );
 }
 
 function telaJogadores() {
@@ -747,12 +725,11 @@ function telaJogadores() {
 
   const item = (p) => {
     const l = tabela.get(p.id);
-    const eq = equipeDoJogador(p.id);
     return `<li data-flip="p-${esc(p.id)}"><button type="button" class="item ${p.ativo === false ? 'inativo' : ''}" data-jogador="${esc(p.id)}">
       <span class="pos">${l ? l.pos : '–'}</span>
       ${avatar(p.nome)}
       <span class="item-princ"><strong>${esc(p.nome)}</strong>
-        <small>${eq ? `${esc(eq.icone)} ${esc(eq.nome)}, ` : ''}${l ? `${plural(l.j, 'jogo', 'jogos')}, ${pct(l.aprov)}` : 'ainda não jogou'}</small></span>
+        <small>${l ? plural(l.j, 'jogo', 'jogos') : 'ainda não jogou'}</small></span>
       ${l ? `<span class="item-num">${l.v}<small>V</small> ${l.d}<small>D</small></span>` : ''}
     </button></li>`;
   };
@@ -767,7 +744,7 @@ function telaJogadores() {
   let html = `<div class="secao-topo"><h2>Jogadores</h2></div>${add}`;
   html += ativos.length
     ? `<ul class="lista">${ativos.map(item).join('')}</ul>
-      <p class="nota">Soma todos os jogos de cada um, com qualquer parceiro.</p>`
+      <p class="nota">Ordem: mais vitórias; no empate, menos derrotas. Soma os jogos com qualquer parceiro.</p>`
     : vazio(ic.pessoas, 'Nenhum jogador cadastrado', estado.admin ? ' Adicione os nomes da turma acima.' : '');
   if (inativos.length && estado.admin)
     html += `<h3 class="subtitulo">Fora da lista de jogos</h3><ul class="lista">${inativos.map(item).join('')}</ul>`;
@@ -780,8 +757,7 @@ function telaJogadores() {
         <span class="pos">${i + 1}</span>
         ${parAvatares(l.ids, '')}
         <span class="item-princ"><strong>${esc(l.nomes.join(' e '))}</strong>
-          <small>${plural(l.j, 'jogo', 'jogos')}, saldo ${sinal(l.saldo)}</small>
-          ${medidor(l.aprov)}</span>
+          <small>${plural(l.j, 'jogo', 'jogos')} juntos</small></span>
         <span class="item-num">${l.v}<small>V</small> ${l.d}<small>D</small></span>
       </div></li>`,
       )
@@ -803,17 +779,14 @@ function abrirPerfil(id) {
 
   let html = `<div class="perfil-cab">${avatar(p.nome, 'av-g')}<p>${
     l ? `<strong>${posicao + 1}º</strong> entre os jogadores` : 'Ainda sem jogos registrados'
-  }${equipeDoJogador(id) ? `<br>${esc(equipeDoJogador(id).icone)} ${esc(equipeDoJogador(id).nome)}` : ''}${
+  }${
     p.ativo === false ? '<br>Fora da lista de jogos' : ''
   }</p></div>`;
   if (l) {
-    html += `<div class="stats">
+    html += `<div class="stats stats-3">
       <div class="stat"><b data-conta="${l.j}">${l.j}</b><span>jogos</span></div>
-      <div class="stat"><b data-conta="${l.v}">${l.v}</b><span>vitórias</span></div>
-      <div class="stat"><b data-conta="${Math.round(l.aprov * 100)}" data-sufixo="%">${pct(l.aprov)}</b><span>aproveit.</span></div>
-      <div class="stat"><b class="${l.saldo > 0 ? 'saldo-pos' : l.saldo < 0 ? 'saldo-neg' : ''}" data-conta="${l.saldo}" data-sinal="1">${sinal(
-        l.saldo,
-      )}</b><span>saldo</span></div>
+      <div class="stat"><b class="saldo-pos" data-conta="${l.v}">${l.v}</b><span>vitórias</span></div>
+      <div class="stat"><b class="saldo-neg" data-conta="${l.d}">${l.d}</b><span>derrotas</span></div>
     </div>`;
     if (seq && seq.n >= 2)
       html += `<div class="destaque-seq ${seq.tipo === 'D' ? 'ruim' : ''}">${seq.tipo === 'V' ? ic.fogo : ''}<span>${
@@ -822,7 +795,7 @@ function abrirPerfil(id) {
     html += `<h3>Parceiros</h3><ul class="lista">${perfil.parceiros
       .map(
         (x) => `<li><div class="item">${avatar(nomeDe(x.id), 'av-p')}<span class="item-princ"><strong>${esc(nomeDe(x.id))}</strong>
-          <small>${plural(x.j, 'jogo', 'jogos')} juntos</small>${medidor(x.v / x.j)}</span>
+          <small>${plural(x.j, 'jogo', 'jogos')} juntos</small></span>
           <span class="item-num">${x.v}<small>V</small> ${x.j - x.v}<small>D</small></span></div></li>`,
       )
       .join('')}</ul>`;
@@ -848,7 +821,6 @@ function abrirEditarJogador(id) {
   const d = estado.dados;
   const p = d.jogadores.find((x) => x.id === id);
   const temJogos = d.jogos.some((j) => j.a.includes(id) || j.b.includes(id));
-  const eqDele = equipeDoJogador(id);
   const html = `<form id="form-jogador">
     <label class="campo"><span>Nome</span>
       <input type="text" name="nome" value="${esc(p.nome)}" maxlength="40" required autocomplete="off"></label>
@@ -859,9 +831,7 @@ function abrirEditarJogador(id) {
       ${
         temJogos
           ? '<p class="nota">Este jogador tem jogos registrados, então não pode ser excluído. Desmarque a opção acima para tirá-lo da lista.</p>'
-          : eqDele
-            ? `<p class="nota">Este jogador está na ${esc(eqDele.nome)}. Tire ele da equipe antes de excluir.</p>`
-            : '<button type="button" class="btn btn-perigo" data-acao="excluir">Excluir jogador</button>'
+          : '<button type="button" class="btn btn-perigo" data-acao="excluir">Excluir jogador</button>'
       }
     </div>
   </form>`;
@@ -935,6 +905,9 @@ function abrirJogo(id) {
     .filter((p) => p.ativo !== false || usados.has(p.id))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const alvo = d.grupo.pontos;
+  // duplas do sorteio da mesma data (ou o último), para preencher um lado com um toque
+  const sorteioDoJogo = d.sorteios.find((s) => s.data === j.data) ?? ultimoSorteio();
+  const pares = (sorteioDoJogo?.duplas ?? []).map((par, i) => ({ id: 'par' + i, jogadores: par }));
 
   const time = (letra, pts) => `<fieldset class="time"><legend>Dupla ${letra}</legend>
       <div class="slots" data-slots="${letra}"></div>
@@ -951,7 +924,7 @@ function abrirJogo(id) {
   const html = `<form id="form-jogo" novalidate>
     <label class="campo"><span>Data</span><input type="date" name="data" value="${esc(j.data)}" required></label>
     <div class="confronto">${time('A', j.placarA)}<div class="vs" aria-hidden="true">contra</div>${time('B', j.placarB)}</div>
-    ${d.equipes.length ? '<div class="escolha-titulo"><span>Equipes</span><small>Toque para preencher a dupla</small></div><div class="chips" id="chips-eq"></div>' : ''}
+    ${pares.length ? '<div class="escolha-titulo"><span>Duplas do sorteio</span><small>Toque para preencher um lado</small></div><div class="chips" id="chips-eq"></div>' : ''}
     <div class="escolha-titulo"><span>Jogadores</span><small id="dica-vaga" aria-live="polite"></small></div>
     <div class="chips" id="chips"></div>
     <p class="nota">Partida única até ${alvo} pontos${d.grupo.vantagem ? ', com vantagem de 2' : ''}.</p>
@@ -991,13 +964,13 @@ function abrirJogo(id) {
       el.querySelector('#dica-vaga').textContent = ativa ? `Escolhendo: ${rotuloVaga(ativa)}` : 'Toque numa vaga para trocar';
       const caixaEq = el.querySelector('#chips-eq');
       if (caixaEq) {
-        const eqA = equipeDoPar([vagas.A1, vagas.A2], d.equipes);
-        const eqB = equipeDoPar([vagas.B1, vagas.B2], d.equipes);
-        caixaEq.innerHTML = d.equipes
+        const eqA = equipeDoPar([vagas.A1, vagas.A2], pares);
+        const eqB = equipeDoPar([vagas.B1, vagas.B2], pares);
+        caixaEq.innerHTML = pares
           .map((q) => {
             const lado = q.id === eqA ? 'A' : q.id === eqB ? 'B' : '';
             return `<button type="button" class="chip chip-eq ${lado ? 'usado' : ''}" data-escolher-equipe="${esc(q.id)}" aria-pressed="${!!lado}">
-            ${seloEquipe(q)}<span>${esc(q.nome)}</span>${lado ? `<span class="lado-tag">${lado}</span>` : ''}</button>`;
+            ${parAvatares(q.jogadores)}<span>${esc(dupla(q.jogadores))}</span>${lado ? `<span class="lado-tag">${lado}</span>` : ''}</button>`;
           })
           .join('');
       }
@@ -1027,16 +1000,16 @@ function abrirJogo(id) {
       }
       const chipEq = e.target.closest('[data-escolher-equipe]');
       if (chipEq) {
-        const q = d.equipes.find((x) => x.id === chipEq.dataset.escolherEquipe);
-        const ladoAtual = ['A', 'B'].find((l) => equipeDoPar([vagas[l + '1'], vagas[l + '2']], d.equipes) === q.id);
+        const q = pares.find((x) => x.id === chipEq.dataset.escolherEquipe);
+        const ladoAtual = ['A', 'B'].find((l) => equipeDoPar([vagas[l + '1'], vagas[l + '2']], pares) === q.id);
         if (ladoAtual) {
-          // tocar de novo na equipe tira ela do jogo
+          // tocar de novo na dupla tira ela do jogo
           vagas[ladoAtual + '1'] = vagas[ladoAtual + '2'] = '';
           ativa = ladoAtual + '1';
         } else {
           const vazio = (l) => !vagas[l + '1'] && !vagas[l + '2'];
           const lado = vazio('A') ? 'A' : vazio('B') ? 'B' : ativa ? ativa[0] : 'B';
-          // tira os jogadores da equipe de onde estiverem antes de colocar no lado escolhido
+          // tira os jogadores da dupla de onde estiverem antes de colocar no lado escolhido
           for (const v of VAGAS) if (q.jogadores.includes(vagas[v])) vagas[v] = '';
           vagas[lado + '1'] = q.jogadores[0];
           vagas[lado + '2'] = q.jogadores[1];
@@ -1085,18 +1058,10 @@ function abrirJogo(id) {
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       const novo = ler();
-      // a equipe de cada lado: mantém a gravada se o par não mudou; senão, procura pela formação atual
-      const equipeDoLado = (ids, idsAntes, eqAntes) =>
-        existente && eqAntes && chaveDupla(ids[0], ids[1]) === chaveDupla(idsAntes[0], idsAntes[1])
-          ? eqAntes
-          : equipeDoPar(ids, d.equipes);
-      novo.equipeA = equipeDoLado(novo.a, existente?.a || [], existente?.equipeA);
-      novo.equipeB = equipeDoLado(novo.b, existente?.b || [], existente?.equipeB);
       const erros = validarJogo(novo, d.grupo);
       mostrarErros(erros);
       if (erros.length) return;
-      const nomeLado = (ids, eqId) => equipePorId(eqId)?.nome || dupla(ids);
-      const desc = `${nomeLado(novo.a, novo.equipeA)} ${novo.placarA} x ${novo.placarB} ${nomeLado(novo.b, novo.equipeB)}`;
+      const desc = `${dupla(novo.a)} ${novo.placarA} x ${novo.placarB} ${dupla(novo.b)}`;
       const idJogo = existente ? existente.id : novoId('j');
       estado.recem = idJogo;
       const ok = await aplicar(
@@ -1195,7 +1160,7 @@ function abrirAdmin() {
 function abrirConfigGrupo() {
   const g = estado.dados.grupo;
   const html = `<form id="form-grupo">
-    <label class="campo"><span>Nome da equipe</span>
+    <label class="campo"><span>Nome do grupo</span>
       <input type="text" name="nome" value="${esc(g.nome)}" maxlength="50" required autocomplete="off"></label>
     <label class="campo"><span>Pontos para vencer</span>
       <input type="number" name="pontos" value="${g.pontos}" min="1" max="50" inputmode="numeric" required></label>
@@ -1284,7 +1249,7 @@ function abrirConfigGrupo() {
 }
 
 // ---------- render e eventos ----------
-const telas = { tabela: telaTabela, jogos: telaJogos, equipes: telaEquipes, jogadores: telaJogadores };
+const telas = { tabela: telaTabela, jogos: telaJogos, sorteio: telaSorteio, jogadores: telaJogadores };
 
 function render({ flip = false } = {}) {
   if (!estado.dados) return;
@@ -1323,9 +1288,20 @@ conteudo.addEventListener('change', (e) => {
 conteudo.addEventListener('click', (e) => {
   const ir = e.target.closest('[data-ir]');
   if (ir) return irPara(ir.dataset.ir);
-  if (e.target.closest('[data-acao="nova-equipe"]')) return abrirEquipe(null);
-  const verEq = e.target.closest('[data-ver-equipe]');
-  if (verEq) return abrirPerfilEquipe(verEq.dataset.verEquipe);
+  const acao = e.target.closest('[data-acao]')?.dataset.acao;
+  if (acao === 'sortear') return sortear();
+  if (acao === 'salvar-sorteio') return salvarSorteio();
+  if (acao === 'apagar-sorteio') return apagarSorteio();
+  if (acao === 'descartar-sorteio') {
+    estado.sorteio.pendente = null;
+    return render();
+  }
+  const pres = e.target.closest('[data-presenca]');
+  if (pres && !estado.sorteio.animando) {
+    const ps = estado.sorteio.presentes;
+    ps.has(pres.dataset.presenca) ? ps.delete(pres.dataset.presenca) : ps.add(pres.dataset.presenca);
+    return render();
+  }
   const jg = e.target.closest('[data-jogo]');
   if (jg && estado.admin) return abrirJogo(jg.dataset.jogo);
   const jd = e.target.closest('[data-jogador]');
@@ -1335,7 +1311,7 @@ conteudo.addEventListener('click', (e) => {
   }
 });
 conteudo.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.matches('tr[data-ver-equipe]')) abrirPerfilEquipe(e.target.dataset.verEquipe);
+  if (e.key === 'Enter' && e.target.matches('tr[data-jogador]')) abrirPerfil(e.target.dataset.jogador);
 });
 conteudo.addEventListener('submit', async (e) => {
   if (e.target.id !== 'form-add-jogador') return;
