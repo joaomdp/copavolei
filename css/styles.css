@@ -1198,12 +1198,14 @@ input[type="text"], input[type="password"], input[type="date"], input[type="numb
 
 /* faixa lisa sob a barra de status do iPhone: o vidro do iOS embaça o que passa por baixo,
    e sobre uma cor única o desfoque não aparece */
-body::before {
-  content: '';
-  position: fixed;
-  top: 0; left: 0; right: 0;
-  height: env(safe-area-inset-top, 0px);
-  background: var(--azul);
-  z-index: 40;
-  pointer-events: none;
+@supports (-webkit-touch-callout: none) {
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: max(env(safe-area-inset-top, 0px), 6px);
+    background: var(--azul);
+    z-index: 40;
+    pointer-events: none;
+  }
 }
